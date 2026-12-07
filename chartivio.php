@@ -5,7 +5,7 @@
  * Author: Aarati Parajuli
  * Plugin URI: https://wordpress.org/plugins/chartivio/
  * Author URI: https://profiles.wordpress.org/aarati24/
- * Version: 1.1.10
+ * Version: 1.1.1
  * Text Domain: chartivio
  * Domain Path: /language
  * Requires at least: 5.0

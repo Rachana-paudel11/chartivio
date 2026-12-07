@@ -1,5 +1,5 @@
 === Chartivio ===
-Contributors: rachanapaudel26
+Contributors: aarati24, rachanapaudel26
 Tags: chart, charts, data visualization, pie chart, bar chart
 Requires at least: 5.0
 Tested up to: 6.9
