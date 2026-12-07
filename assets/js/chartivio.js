@@ -116,6 +116,55 @@ var chartivio_palettes = {
 };
 
 /**
+ * Normalize Google Sheets / Drive sharing URLs into direct CSV export URLs
+ */
+function chartivio_frontend_normalize_google_url(rawUrl) {
+    if (!rawUrl) return rawUrl;
+    try {
+        var u = new URL(rawUrl);
+        var host = (u.hostname || '').toLowerCase();
+        var path = u.pathname || '';
+
+        if (host === 'docs.google.com' && path.indexOf('/spreadsheets/') !== -1) {
+            if (path.indexOf('/export') !== -1) return rawUrl;
+
+            var pubMatch = path.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/e\/([a-zA-Z0-9_-]+)\/pub(?:html)?/i);
+            if (pubMatch) {
+                var pubOut = 'https://docs.google.com/spreadsheets/d/e/' + pubMatch[1] + '/pub?output=csv';
+                var pubGid = u.searchParams.get('gid');
+                if (pubGid) pubOut += '&gid=' + encodeURIComponent(pubGid) + '&single=true';
+                return pubOut;
+            }
+
+            var sheetMatch = path.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/);
+            if (sheetMatch) {
+                var out = 'https://docs.google.com/spreadsheets/d/' + sheetMatch[1] + '/export?format=csv';
+                var gid = u.searchParams.get('gid');
+                if (!gid && u.hash && u.hash.indexOf('gid=') !== -1) {
+                    var hm = u.hash.match(/gid=([0-9]+)/);
+                    if (hm) gid = hm[1];
+                }
+                if (gid) out += '&gid=' + encodeURIComponent(gid);
+                return out;
+            }
+        }
+
+        if (host === 'drive.google.com') {
+            if (path.indexOf('/uc') !== -1) return rawUrl;
+            var fileMatch = path.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+            if (fileMatch) {
+                return 'https://drive.google.com/uc?export=download&id=' + fileMatch[1];
+            }
+            var qId = u.searchParams.get('id');
+            if (qId) {
+                return 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(qId);
+            }
+        }
+    } catch (e) {}
+    return rawUrl;
+}
+
+/**
  * Robust CSV Parser (Supports quotes and newlines)
  */
 function chartivio_frontend_parse_csv(str) {
@@ -344,11 +393,12 @@ function chartivio_init_frontend(config) {
         console.log('Loading CSV from:', config.csvUrl);
         
         // Use AJAX Proxy to bypass CORS issues
+        var targetCsvUrl = chartivio_frontend_normalize_google_url(config.csvUrl);
         var ajaxUrl = (typeof chartivio_ajax !== 'undefined' && chartivio_ajax.ajaxurl) ? chartivio_ajax.ajaxurl : '';
-        var fetchUrl = config.csvUrl;
+        var fetchUrl = targetCsvUrl;
         
         if (ajaxUrl) {
-            fetchUrl = ajaxUrl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(config.csvUrl);
+            fetchUrl = ajaxUrl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(targetCsvUrl);
         }
 
         fetch(fetchUrl).then(async res => {
@@ -366,6 +416,9 @@ function chartivio_init_frontend(config) {
         }).then(text => {
             if (!text || text.trim() === '') {
                 throw new Error('CSV is empty');
+            }
+            if (/^\s*(?:<!doctype\s+html|<html|<head|<meta|<script|<body)/i.test(text.replace(/^\uFEFF/, ''))) {
+                throw new Error('Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).');
             }
             const rows = chartivio_frontend_parse_csv(text.trim());
             if (!rows || rows.length < 2) {

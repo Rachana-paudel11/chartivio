@@ -529,12 +529,24 @@ function chartivio_normalize_google_csv_url($url) {
     $fragment = isset($parsed['fragment']) ? $parsed['fragment'] : '';
 
     // Google Sheets URL -> direct CSV export URL
-    if ($host === 'docs.google.com' && strpos($path, '/spreadsheets/d/') !== false) {
-        if (strpos($path, '/export') !== false || strpos($path, '/pub') !== false) {
+    if ($host === 'docs.google.com' && strpos($path, '/spreadsheets/') !== false) {
+        if (strpos($path, '/export') !== false) {
             return array('url' => $url, 'is_google' => true);
         }
 
-        if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/', $path, $matches)) {
+        // Handle "Publish to web" URLs (/spreadsheets/d/e/{PUB_ID}/pubhtml or /pub)
+        if (preg_match('/\/spreadsheets\/(?:u\/\d+\/)?d\/e\/([a-zA-Z0-9_-]+)\/pub(?:html)?/i', $path, $pub_matches)) {
+            $pub_url = 'https://docs.google.com/spreadsheets/d/e/' . $pub_matches[1] . '/pub?output=csv';
+            if (!empty($query)) {
+                parse_str($query, $q_params);
+                if (isset($q_params['gid']) && $q_params['gid'] !== '') {
+                    $pub_url .= '&gid=' . rawurlencode(sanitize_text_field($q_params['gid'])) . '&single=true';
+                }
+            }
+            return array('url' => $pub_url, 'is_google' => true);
+        }
+
+        if (preg_match('/\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/', $path, $matches)) {
             $export_url = 'https://docs.google.com/spreadsheets/d/' . $matches[1] . '/export?format=csv';
             $gid = '';
 
@@ -618,10 +630,18 @@ function chartivio_ajax_fetch_csv() {
         wp_send_json_error(array('message' => 'CSV is empty'), 422);
     }
 
-    $content_type = (string) wp_remote_retrieve_header($response, 'content-type');
-    $trimmed_head = ltrim(substr($body, 0, 200));
-    if ($is_google && (stripos($content_type, 'text/html') !== false || stripos($trimmed_head, '<!doctype html') === 0 || stripos($trimmed_head, '<html') === 0)) {
-        wp_send_json_error(array('message' => 'Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).'), 403);
+    $raw_ct = wp_remote_retrieve_header($response, 'content-type');
+    $content_type = is_array($raw_ct) ? implode(' ', $raw_ct) : (string) $raw_ct;
+    $trimmed_head = ltrim(preg_replace('/^\xEF\xBB\xBF/', '', substr($body, 0, 300)));
+    $looks_like_html = (
+        stripos($content_type, 'text/html') !== false ||
+        preg_match('/^(?:<!doctype\s+html|<html|<head|<meta|<script|<body|<!--)/i', $trimmed_head)
+    );
+    if ($looks_like_html) {
+        $msg = $is_google
+            ? 'Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).'
+            : 'The URL returned an HTML webpage instead of CSV data.';
+        wp_send_json_error(array('message' => $msg), 403);
     }
 
     // Determine the content type and send body
