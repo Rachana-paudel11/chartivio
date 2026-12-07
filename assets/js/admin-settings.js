@@ -459,7 +459,14 @@ async function chartivio_update_live_preview() {
 
 
                 if (!response.ok) {
-                    throw new Error('Failed to fetch CSV (' + response.status + '): ' + (response.statusText || 'Unknown Error'));
+                    var errText = 'Failed to fetch CSV (' + response.status + '): ' + (response.statusText || 'Unknown Error');
+                    try {
+                        var errJson = await response.json();
+                        if (errJson && errJson.data && errJson.data.message) {
+                            errText = errJson.data.message;
+                        }
+                    } catch (parseErr) {}
+                    throw new Error(errText);
                 }
 
                 const text = await response.text();

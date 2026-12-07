@@ -213,13 +213,17 @@ function chartivio_render_main_box($post)
                         <div class="chartivio-card-body"
                             style="display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden;">
                             <div style="flex-shrink: 0; margin-bottom: 12px;">
-                                <div style="display:flex; gap:8px; margin-bottom: 12px;">
+                                <div style="display:flex; gap:8px; margin-bottom: 6px;">
                                     <input type="text" name="chartivio_csv_url" id="chartivio_csv_url"
                                         class="chartivio-input-text" style="flex:1;"
+                                        placeholder="https://... or Google Sheets / Drive link"
                                         value="<?php echo esc_url($csv_url); ?>"
                                         oninput="chartivio_update_live_preview(); chartivio_local_autosave();">
                                     <button type="button" class="button" onclick="chartivio_BrowseCSV()">Media</button>
                                 </div>
+                                <p style="margin: 0 0 10px 0; font-size: 11px; color: #64748b;">
+                                    Supports direct CSV URLs or public Google Sheets / Google Drive links (<em>Anyone with the link</em>).
+                                </p>
                                 <!-- CSV Data Preview Label and Button -->
                                 <div
                                     style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
@@ -511,29 +515,113 @@ function chartivio_ajax_save_chart()
 add_action('wp_ajax_chartivio_save_chart', 'chartivio_ajax_save_chart');
 
 /**
+ * Convert a pasted Google Sheets or Google Drive sharing URL into a direct CSV download URL.
+ */
+function chartivio_normalize_google_csv_url($url) {
+    $parsed = wp_parse_url($url);
+    if (!$parsed || empty($parsed['host'])) {
+        return array('url' => $url, 'is_google' => false);
+    }
+
+    $host = strtolower($parsed['host']);
+    $path = isset($parsed['path']) ? $parsed['path'] : '';
+    $query = isset($parsed['query']) ? $parsed['query'] : '';
+    $fragment = isset($parsed['fragment']) ? $parsed['fragment'] : '';
+
+    // Google Sheets URL -> direct CSV export URL
+    if ($host === 'docs.google.com' && strpos($path, '/spreadsheets/d/') !== false) {
+        if (strpos($path, '/export') !== false || strpos($path, '/pub') !== false) {
+            return array('url' => $url, 'is_google' => true);
+        }
+
+        if (preg_match('/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/', $path, $matches)) {
+            $export_url = 'https://docs.google.com/spreadsheets/d/' . $matches[1] . '/export?format=csv';
+            $gid = '';
+
+            if (!empty($query)) {
+                parse_str($query, $q_params);
+                if (isset($q_params['gid']) && $q_params['gid'] !== '') {
+                    $gid = sanitize_text_field($q_params['gid']);
+                }
+            }
+            if ($gid === '' && !empty($fragment)) {
+                parse_str($fragment, $f_params);
+                if (isset($f_params['gid']) && $f_params['gid'] !== '') {
+                    $gid = sanitize_text_field($f_params['gid']);
+                }
+            }
+            if ($gid !== '') {
+                $export_url .= '&gid=' . rawurlencode($gid);
+            }
+
+            return array('url' => $export_url, 'is_google' => true);
+        }
+    }
+
+    // Google Drive file URL -> direct download URL
+    if ($host === 'drive.google.com') {
+        if (strpos($path, '/uc') !== false) {
+            return array('url' => $url, 'is_google' => true);
+        }
+
+        if (preg_match('/\/file\/d\/([a-zA-Z0-9_-]+)/', $path, $matches)) {
+            return array(
+                'url' => 'https://drive.google.com/uc?export=download&id=' . $matches[1],
+                'is_google' => true,
+            );
+        }
+
+        if (!empty($query)) {
+            parse_str($query, $q_params);
+            if (!empty($q_params['id'])) {
+                return array(
+                    'url' => 'https://drive.google.com/uc?export=download&id=' . rawurlencode(sanitize_text_field($q_params['id'])),
+                    'is_google' => true,
+                );
+            }
+        }
+    }
+
+    return array('url' => $url, 'is_google' => false);
+}
+
+/**
  * AJAX Handler: Fetch CSV (Proxy)
  * Resolves CORS issues by fetching the CSV server-side.
  */
 function chartivio_ajax_fetch_csv() {
-    $url = isset($_GET['url']) ? esc_url_raw(wp_unslash($_GET['url'])) : '';
-    if (empty($url)) {
-        wp_send_json_error(array('message' => 'Empty URL'));
+    $raw_url = isset($_GET['url']) ? esc_url_raw(wp_unslash($_GET['url'])) : '';
+    if (empty($raw_url)) {
+        wp_send_json_error(array('message' => 'Empty URL'), 400);
     }
 
-    $response = wp_remote_get($url, array('timeout' => 10, 'sslverify' => false));
+    $normalized = chartivio_normalize_google_csv_url($raw_url);
+    $fetch_url = $normalized['url'];
+    $is_google = $normalized['is_google'];
+
+    $response = wp_remote_get($fetch_url, array('timeout' => 15, 'redirection' => 5, 'sslverify' => false));
 
     if (is_wp_error($response)) {
-        wp_send_json_error(array('message' => 'PHP Fetch Error: ' . $response->get_error_message()));
+        wp_send_json_error(array('message' => 'PHP Fetch Error: ' . $response->get_error_message()), 502);
     }
 
     $code = wp_remote_retrieve_response_code($response);
     if ($code !== 200) {
-        wp_send_json_error(array('message' => 'HTTP ' . $code . ' ' . wp_remote_retrieve_response_message($response)));
+        if ($is_google && ($code === 401 || $code === 403 || $code === 404)) {
+            wp_send_json_error(array('message' => 'Google file is private or not found. Set sharing to "Anyone with the link" (Viewer).'), $code);
+        }
+        wp_send_json_error(array('message' => 'HTTP ' . $code . ' ' . wp_remote_retrieve_response_message($response)), $code >= 400 ? $code : 502);
     }
 
     $body = wp_remote_retrieve_body($response);
     if (empty($body)) {
-        wp_send_json_error(array('message' => 'CSV is empty'));
+        wp_send_json_error(array('message' => 'CSV is empty'), 422);
+    }
+
+    $content_type = (string) wp_remote_retrieve_header($response, 'content-type');
+    $trimmed_head = ltrim(substr($body, 0, 200));
+    if ($is_google && (stripos($content_type, 'text/html') !== false || stripos($trimmed_head, '<!doctype html') === 0 || stripos($trimmed_head, '<html') === 0)) {
+        wp_send_json_error(array('message' => 'Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).'), 403);
     }
 
     // Determine the content type and send body

@@ -351,9 +351,16 @@ function chartivio_init_frontend(config) {
             fetchUrl = ajaxUrl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(config.csvUrl);
         }
 
-        fetch(fetchUrl).then(res => {
+        fetch(fetchUrl).then(async res => {
             if (!res.ok) {
-                throw new Error('HTTP ' + res.status + ' - ' + (res.statusText || 'Fetch Failed'));
+                let errMsg = 'HTTP ' + res.status + ' - ' + (res.statusText || 'Fetch Failed');
+                try {
+                    const errJson = await res.json();
+                    if (errJson && errJson.data && errJson.data.message) {
+                        errMsg = errJson.data.message;
+                    }
+                } catch (e) {}
+                throw new Error(errMsg);
             }
             return res.text();
         }).then(text => {
