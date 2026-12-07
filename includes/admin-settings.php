@@ -304,6 +304,9 @@ function chartivio_render_main_box($post)
                                     Row</button>
                                 <button type="button" class="button button-secondary" onclick="chartivio_add_column()">+
                                     Add Column</button>
+                                <button type="button" class="button button-secondary" onclick="chartivio_trigger_csv_import()">Import CSV</button>
+                                <button type="button" class="button button-secondary" onclick="chartivio_export_manual_csv()">Export CSV</button>
+                                <input type="file" id="chartivio_csv_file_input" accept=".csv,text/csv" style="display:none;" onchange="chartivio_import_csv_file(this)">
                             </div>
                         </div>
                     </div>
