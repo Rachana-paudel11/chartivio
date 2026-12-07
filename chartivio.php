@@ -124,6 +124,7 @@ add_action('admin_enqueue_scripts', 'chartivio_admin_list_assets');
 require_once CHARTIVIO_PATH . 'includes/admin-settings.php';
 require_once CHARTIVIO_PATH . 'includes/shortcodes.php';
 require_once CHARTIVIO_PATH . 'includes/how-to-use.php';
+require_once CHARTIVIO_PATH . 'includes/google-sheets.php';
 
 /**
  * Add Custom Columns to Admin List

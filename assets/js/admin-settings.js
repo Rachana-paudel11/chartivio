@@ -105,6 +105,8 @@ function chartivio_SetSource(src) {
         setTimeout(function () {
             chartivio_add_delete_col_controls();
         }, 100);
+    } else if (src === 'gsheet') {
+        chartivio_gsheet_ensure_loaded();
     }
     chartivio_update_live_preview();
     chartivio_local_autosave();
@@ -549,6 +551,28 @@ async function chartivio_update_live_preview() {
                 jQuery('#chartivio-error-overlay').css('display', 'flex').find('.error-message').text(errorMsg);
                 return;
             }
+        } else if (currentSource === 'gsheet') {
+            var gsRows = chartivio_gsheet_get_cached_rows();
+            if (!gsRows || gsRows.length < 2) {
+                jQuery('#chartivio-error-overlay').css('display', 'flex').find('.error-message').text('Select a Google Sheet and click "Sync Sheet Data" to load preview.');
+                return;
+            }
+            var gsHeads = gsRows[0];
+            for (var gi = 1; gi < gsHeads.length; gi++) {
+                datasets.push({ label: (gsHeads[gi] || 'Series ' + gi).trim(), data: [] });
+            }
+            for (var gr = 1; gr < gsRows.length; gr++) {
+                var gsRow = gsRows[gr];
+                if (!gsRow || gsRow.length < 2) continue;
+                var gsLabel = (gsRow[0] || '').trim();
+                if (gsLabel === '') continue;
+                labels.push(gsLabel);
+                for (var gc = 0; gc < datasets.length; gc++) {
+                    var gsVal = parseFloat(String(gsRow[gc + 1] || '').replace(/,/g, '').trim());
+                    datasets[gc].data.push(isNaN(gsVal) ? 0 : gsVal);
+                }
+            }
+            jQuery('#chartivio-status').show().text('Google Sheet (' + (gsRows.length - 1) + ' rows)').css({ 'color': '#10b981', 'background': '#f0fdf4' });
         } else {
             // Manual data entry
             jQuery('.chartivio-status').hide();
@@ -794,6 +818,10 @@ jQuery(document).ready(function () {
             }
         } catch (e) { }
     }
+    // Auto-load Google Drive sheets list when editor opens in gsheet mode
+    if (jQuery('#chartivio_active_source').val() === 'gsheet') {
+        chartivio_gsheet_ensure_loaded();
+    }
     // Initialize autosave (no restore UI)
     chartivio_local_autosave();
 });
@@ -918,7 +946,13 @@ function chartivio_quick_save(btn) {
         chartivio_legend_pos: jQuery('#chartivio_legend_pos').val(),
         chartivio_palette: jQuery('#chartivio_palette').val(),
         chartivio_xaxis_label: jQuery('#chartivio_xaxis_label').val(),
-        chartivio_yaxis_label: jQuery('#chartivio_yaxis_label').val()
+        chartivio_yaxis_label: jQuery('#chartivio_yaxis_label').val(),
+        chartivio_gsheet_id: jQuery('#chartivio_gsheet_id').val() || '',
+        chartivio_gsheet_name: jQuery('#chartivio_gsheet_name').val() || '',
+        chartivio_gsheet_tab: jQuery('#chartivio_gsheet_tab').val() || '',
+        chartivio_gsheet_range: jQuery('#chartivio_gsheet_range').val() || '',
+        chartivio_gsheet_sync: jQuery('#chartivio_gsheet_sync').val() || 'manual',
+        chartivio_gsheet_data_json: jQuery('#chartivio_gsheet_data_json').val() || ''
     };
 
     jQuery.post(ajaxurl, data, function (res) {
@@ -955,4 +989,208 @@ function chartivio_shake_csv_source() {
         $panel.removeClass('chartivio-shake');
         jQuery('#chartivio_csv_url').focus();
     }, 500);
+}
+
+/* =========================================================
+   Google Drive / Google Sheets OAuth Integration Helpers
+   ========================================================= */
+var chartivio_gsheet_files_loaded = false;
+
+function chartivio_gsheet_get_cached_rows() {
+    var raw = jQuery('#chartivio_gsheet_data_json').val();
+    if (raw) {
+        try {
+            var parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        } catch (e) {}
+    }
+    if (chartivio_saved_snapshot && Array.isArray(chartivio_saved_snapshot.gsheet_data) && chartivio_saved_snapshot.gsheet_data.length > 0) {
+        return chartivio_saved_snapshot.gsheet_data;
+    }
+    return [];
+}
+
+function chartivio_gsheet_ensure_loaded() {
+    if (!chartivio_admin_vars.gsheet_connected || chartivio_gsheet_files_loaded) {
+        return;
+    }
+    chartivio_gsheet_load_files(false);
+}
+
+function chartivio_gsheet_save_credentials(btn) {
+    var clientId = jQuery('#chartivio_google_client_id_input').val().trim();
+    var clientSecret = jQuery('#chartivio_google_client_secret_input').val().trim();
+    var $status = jQuery('#chartivio-gsheet-cred-status');
+
+    if (!clientId || !clientSecret) {
+        $status.text('Enter both Client ID and Secret.').css('color', '#ef4444');
+        return;
+    }
+
+    var $btn = jQuery(btn);
+    $btn.prop('disabled', true);
+    $status.text('Saving...').css('color', '#3b82f6');
+
+    jQuery.post(ajaxurl, {
+        action: 'chartivio_google_save_credentials',
+        nonce: jQuery('#chartivio_nonce').val() || chartivio_admin_nonce,
+        post_id: chartivio_post_id,
+        client_id: clientId,
+        client_secret: clientSecret
+    }, function (res) {
+        $btn.prop('disabled', false);
+        if (res && res.success) {
+            $status.text('Saved! Click Connect Google Drive.').css('color', '#10b981');
+            if (res.data && res.data.connect_url) {
+                jQuery('#chartivio-gsheet-connect-btn').attr('href', res.data.connect_url);
+            }
+        } else {
+            var msg = (res && res.data && res.data.message) ? res.data.message : 'Failed to save credentials.';
+            $status.text(msg).css('color', '#ef4444');
+        }
+    });
+}
+
+function chartivio_gsheet_load_files(force) {
+    if (!chartivio_admin_vars.gsheet_connected) return;
+    if (chartivio_gsheet_files_loaded && !force) return;
+
+    var $select = jQuery('#chartivio_gsheet_id');
+    var currentVal = $select.val();
+    $select.prop('disabled', true);
+
+    jQuery.post(ajaxurl, {
+        action: 'chartivio_google_list_sheets',
+        nonce: jQuery('#chartivio_nonce').val() || chartivio_admin_nonce
+    }, function (res) {
+        $select.prop('disabled', false);
+        if (res && res.success && res.data && Array.isArray(res.data.files)) {
+            chartivio_gsheet_files_loaded = true;
+            $select.empty().append('<option value="">-- Select a Google Sheet --</option>');
+            var foundCurrent = false;
+            res.data.files.forEach(function (f) {
+                var $opt = jQuery('<option></option>').val(f.id).text(f.name);
+                if (currentVal && f.id === currentVal) {
+                    $opt.prop('selected', true);
+                    foundCurrent = true;
+                }
+                $select.append($opt);
+            });
+            if (currentVal && !foundCurrent) {
+                var savedName = jQuery('#chartivio_gsheet_name').val() || currentVal;
+                $select.append(jQuery('<option></option>').val(currentVal).text(savedName).prop('selected', true));
+            }
+            if (currentVal) {
+                chartivio_gsheet_load_tabs(currentVal, jQuery('#chartivio_gsheet_tab').val());
+            }
+        } else {
+            var msg = (res && res.data && res.data.message) ? res.data.message : 'Could not load Google Sheets list.';
+            jQuery('#chartivio-gsheet-last-sync').text('Error: ' + msg).css('color', '#ef4444');
+        }
+    });
+}
+
+function chartivio_gsheet_on_sheet_change() {
+    var $select = jQuery('#chartivio_gsheet_id');
+    var sheetId = $select.val();
+    var sheetName = sheetId ? $select.find('option:selected').text() : '';
+    jQuery('#chartivio_gsheet_name').val(sheetName);
+    chartivio_gsheet_load_tabs(sheetId, '');
+    chartivio_local_autosave();
+}
+
+function chartivio_gsheet_load_tabs(sheetId, preferredTab) {
+    var $tabSelect = jQuery('#chartivio_gsheet_tab');
+    $tabSelect.empty().append('<option value="">First Tab (Auto)</option>');
+    if (!sheetId) return;
+
+    $tabSelect.prop('disabled', true);
+    jQuery.post(ajaxurl, {
+        action: 'chartivio_google_get_tabs',
+        nonce: jQuery('#chartivio_nonce').val() || chartivio_admin_nonce,
+        spreadsheet_id: sheetId
+    }, function (res) {
+        $tabSelect.prop('disabled', false);
+        if (res && res.success && res.data && Array.isArray(res.data.tabs)) {
+            res.data.tabs.forEach(function (tabName) {
+                var $opt = jQuery('<option></option>').val(tabName).text(tabName);
+                if (preferredTab && tabName === preferredTab) {
+                    $opt.prop('selected', true);
+                }
+                $tabSelect.append($opt);
+            });
+        }
+    });
+}
+
+function chartivio_gsheet_render_preview_table(rows) {
+    var $container = jQuery('#chartivio-gsheet-preview-container');
+    var $table = jQuery('#chartivio-gsheet-preview-table');
+    if (!rows || rows.length < 1) {
+        $container.hide();
+        return;
+    }
+
+    var $thead = $table.find('thead').empty();
+    var $tbody = $table.find('tbody').empty();
+
+    var $headTr = jQuery('<tr></tr>');
+    rows[0].forEach(function (h) {
+        $headTr.append(jQuery('<th></th>').text(h || ''));
+    });
+    $thead.append($headTr);
+
+    rows.slice(1, 11).forEach(function (row) {
+        var $tr = jQuery('<tr></tr>');
+        row.forEach(function (cell) {
+            $tr.append(jQuery('<td></td>').text(cell || ''));
+        });
+        $tbody.append($tr);
+    });
+    $container.show();
+}
+
+function chartivio_gsheet_sync_now(btn) {
+    var sheetId = jQuery('#chartivio_gsheet_id').val();
+    if (!sheetId) {
+        alert('Please select a Google Sheet first.');
+        return;
+    }
+
+    var $btn = jQuery(btn);
+    var origText = $btn.text();
+    $btn.text('Syncing...').prop('disabled', true);
+    jQuery('#chartivio-status').show().text('Syncing Google Sheet...').css({ 'color': '#3b82f6', 'background': '#eff6ff' });
+
+    jQuery.post(ajaxurl, {
+        action: 'chartivio_google_sync_sheet',
+        nonce: jQuery('#chartivio_nonce').val() || chartivio_admin_nonce,
+        post_id: chartivio_post_id,
+        spreadsheet_id: sheetId,
+        spreadsheet_name: jQuery('#chartivio_gsheet_name').val(),
+        sheet_tab: jQuery('#chartivio_gsheet_tab').val(),
+        range: jQuery('#chartivio_gsheet_range').val()
+    }, function (res) {
+        $btn.text(origText).prop('disabled', false);
+        if (res && res.success && res.data && Array.isArray(res.data.rows)) {
+            jQuery('#chartivio_gsheet_data_json').val(JSON.stringify(res.data.rows));
+            if (res.data.tab) {
+                var $tabSelect = jQuery('#chartivio_gsheet_tab');
+                if ($tabSelect.find('option[value="' + res.data.tab.replace(/"/g, '\\"') + '"]').length === 0) {
+                    $tabSelect.append(jQuery('<option></option>').val(res.data.tab).text(res.data.tab));
+                }
+                $tabSelect.val(res.data.tab);
+            }
+            if (res.data.last_sync) {
+                jQuery('#chartivio-gsheet-last-sync').text('Last synced: ' + res.data.last_sync).css('color', '#64748b');
+            }
+            chartivio_gsheet_render_preview_table(res.data.rows);
+            chartivio_update_live_preview();
+            chartivio_local_autosave();
+        } else {
+            var msg = (res && res.data && res.data.message) ? res.data.message : 'Sync failed.';
+            jQuery('#chartivio-gsheet-last-sync').text('Error: ' + msg).css('color', '#ef4444');
+            jQuery('#chartivio-status').show().text('Error: ' + msg).css({ 'color': '#ef4444', 'background': '#fef2f2' });
+        }
+    });
 }

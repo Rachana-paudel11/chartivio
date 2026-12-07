@@ -41,6 +41,7 @@ function chartivio_render_shortcode($atts)
     $manual_data = get_post_meta($post_id, '_chartivio_manual_data', true);
     $csv_url = get_post_meta($post_id, '_chartivio_csv_url', true);
     $active_source = get_post_meta($post_id, '_chartivio_active_source', true) ?: ((!empty($csv_url)) ? 'csv' : 'manual');
+    $gsheet_data = ($active_source === 'gsheet') ? get_post_meta($post_id, '_chartivio_gsheet_data', true) : array();
 
     // Aesthetic Settings
     $chart_type = get_post_meta($post_id, '_chartivio_type', true) ?: (get_post_meta($post_id, '_chartivio_is_donut', true) === '1' ? 'doughnut' : 'pie');
@@ -59,6 +60,9 @@ function chartivio_render_shortcode($atts)
     wp_enqueue_script('chartivio-frontend');
 
     // Prepare Config for JS
+    $resolved_source = ($active_source === 'gsheet') ? 'manual' : $active_source;
+    $resolved_manual_data = ($active_source === 'gsheet') ? (is_array($gsheet_data) ? $gsheet_data : array()) : $manual_data;
+
     $config = array(
         'id' => $unique_id,
         'type' => $chart_type,
@@ -66,9 +70,9 @@ function chartivio_render_shortcode($atts)
         'palette' => $palette_key,
         'xaxisLabel' => $xaxis_label,
         'yaxisLabel' => $yaxis_label,
-        'source' => $active_source,
+        'source' => $resolved_source,
         'csvUrl' => $csv_url,
-        'manualData' => $manual_data
+        'manualData' => $resolved_manual_data
     );
 
     // Output Container

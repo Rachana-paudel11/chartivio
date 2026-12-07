@@ -85,13 +85,20 @@ function chartivio_admin_assets($hook)
                 'legend_pos' => $legend_pos,
                 'palette' => $palette_key,
                 'xaxis_label' => $xaxis_label,
-                'yaxis_label' => $yaxis_label
+                'yaxis_label' => $yaxis_label,
+                'gsheet_id' => (string) get_post_meta($post->ID, '_chartivio_gsheet_id', true),
+                'gsheet_name' => (string) get_post_meta($post->ID, '_chartivio_gsheet_name', true),
+                'gsheet_tab' => (string) get_post_meta($post->ID, '_chartivio_gsheet_tab', true),
+                'gsheet_range' => (string) get_post_meta($post->ID, '_chartivio_gsheet_range', true),
+                'gsheet_sync' => get_post_meta($post->ID, '_chartivio_gsheet_sync', true) ?: 'manual',
+                'gsheet_data' => get_post_meta($post->ID, '_chartivio_gsheet_data', true) ?: array()
             );
 
             wp_localize_script('chartivio-admin-settings', 'chartivio_admin_vars', array(
                 'post_id' => intval($post->ID),
                 'nonce' => wp_create_nonce('chartivio_save_meta'),
-                'saved_snapshot' => $saved_snapshot
+                'saved_snapshot' => $saved_snapshot,
+                'gsheet_connected' => function_exists('chartivio_google_is_connected') ? chartivio_google_is_connected() : false
             ));
         }
     }
@@ -201,7 +208,147 @@ function chartivio_render_main_box($post)
                             onchange="chartivio_SetSource(this.value)">
                             <option value="manual" <?php selected($active_source, 'manual'); ?>>Manual Data Entry</option>
                             <option value="csv" <?php selected($active_source, 'csv'); ?>>Import from CSV (URL)</option>
+                            <option value="gsheet" <?php selected($active_source, 'gsheet'); ?>>Google Drive / Google Sheets</option>
                         </select>
+                    </div>
+
+                    <!-- Google Sheets Panel -->
+                    <?php
+                    $gs_connected = function_exists('chartivio_google_is_connected') && chartivio_google_is_connected();
+                    $gs_email = function_exists('chartivio_google_get_connected_email') ? chartivio_google_get_connected_email() : '';
+                    $gs_client_id = (string) get_option('chartivio_google_client_id', '');
+                    $gs_client_secret = (string) get_option('chartivio_google_client_secret', '');
+                    $gs_redirect_uri = function_exists('chartivio_google_get_redirect_uri') ? chartivio_google_get_redirect_uri() : '';
+                    $gs_connect_url = function_exists('chartivio_google_get_connect_url') ? chartivio_google_get_connect_url($post->ID) : '#';
+                    $gs_disconnect_url = function_exists('chartivio_google_get_disconnect_url') ? chartivio_google_get_disconnect_url($post->ID) : '#';
+
+                    $gsheet_id = (string) get_post_meta($post->ID, '_chartivio_gsheet_id', true);
+                    $gsheet_name = (string) get_post_meta($post->ID, '_chartivio_gsheet_name', true);
+                    $gsheet_tab = (string) get_post_meta($post->ID, '_chartivio_gsheet_tab', true);
+                    $gsheet_range = (string) get_post_meta($post->ID, '_chartivio_gsheet_range', true);
+                    $gsheet_sync = get_post_meta($post->ID, '_chartivio_gsheet_sync', true) ?: 'manual';
+                    $gsheet_last_sync = intval(get_post_meta($post->ID, '_chartivio_gsheet_last_sync', true));
+                    $gsheet_data = get_post_meta($post->ID, '_chartivio_gsheet_data', true);
+                    ?>
+                    <div class="chartivio-card chartivio-source-panel chartivio-gsheet-panel" id="chartivio-gsheet-panel"
+                        style="<?php echo ($active_source === 'gsheet') ? 'display:flex;' : 'display:none;'; ?>">
+                        <div class="chartivio-card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                            <span>Google Drive / Sheets Sync</span>
+                            <span class="chartivio-gsheet-badge <?php echo $gs_connected ? 'is-connected' : 'is-disconnected'; ?>">
+                                <?php echo $gs_connected ? esc_html($gs_email ? 'Connected: ' . $gs_email : 'Connected') : 'Not Connected'; ?>
+                            </span>
+                        </div>
+                        <div class="chartivio-card-body" style="display:flex; flex-direction:column; gap:12px; overflow-y:auto;">
+                            <div class="chartivio-gsheet-auth-bar">
+                                <?php if ($gs_connected): ?>
+                                    <button type="button" class="button" onclick="chartivio_gsheet_load_files(true)">Refresh Drive Sheets</button>
+                                    <a href="<?php echo esc_url($gs_disconnect_url); ?>" class="button" onclick="return confirm('Disconnect Google Drive for all charts on this site?');">Disconnect</a>
+                                <?php else: ?>
+                                    <a href="<?php echo esc_url($gs_connect_url); ?>" id="chartivio-gsheet-connect-btn" class="button button-primary">Connect Google Drive</a>
+                                <?php endif; ?>
+                                <?php if (current_user_can('manage_options')): ?>
+                                    <button type="button" class="button-link" onclick="jQuery('#chartivio-gsheet-oauth-setup').slideToggle(150);">API Setup</button>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if (current_user_can('manage_options')): ?>
+                                <div id="chartivio-gsheet-oauth-setup" class="chartivio-gsheet-setup" style="<?php echo ($gs_client_id === '' || $gs_client_secret === '') && !$gs_connected ? '' : 'display:none;'; ?>">
+                                    <p style="margin:0 0 8px 0; font-size:12px; color:#475569;">
+                                        Enable <strong>Google Drive API</strong> and <strong>Google Sheets API</strong> in Google Cloud Console and add this Redirect URI:
+                                    </p>
+                                    <code style="display:block; padding:6px 8px; background:#fff; border:1px solid #cbd5e1; border-radius:4px; font-size:11px; margin-bottom:10px; word-break:break-all;"><?php echo esc_html($gs_redirect_uri); ?></code>
+                                    <div style="display:flex; flex-direction:column; gap:8px;">
+                                        <input type="text" id="chartivio_google_client_id_input" class="chartivio-input-text" placeholder="Google OAuth Client ID" value="<?php echo esc_attr($gs_client_id); ?>">
+                                        <input type="password" id="chartivio_google_client_secret_input" class="chartivio-input-text" placeholder="Google OAuth Client Secret" value="<?php echo esc_attr($gs_client_secret); ?>">
+                                        <div style="display:flex; align-items:center; gap:8px;">
+                                            <button type="button" class="button button-secondary" onclick="chartivio_gsheet_save_credentials(this)">Save API Credentials</button>
+                                            <span id="chartivio-gsheet-cred-status" style="font-size:12px;"></span>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <?php if ($gs_connected): ?>
+                                <input type="hidden" name="chartivio_gsheet_name" id="chartivio_gsheet_name" value="<?php echo esc_attr($gsheet_name); ?>">
+                                <input type="hidden" name="chartivio_gsheet_data_json" id="chartivio_gsheet_data_json" value="<?php echo esc_attr(!empty($gsheet_data) && is_array($gsheet_data) ? wp_json_encode($gsheet_data) : ''); ?>">
+
+                                <div class="chartivio-gsheet-field">
+                                    <label for="chartivio_gsheet_id">Google Sheet</label>
+                                    <select name="chartivio_gsheet_id" id="chartivio_gsheet_id" onchange="chartivio_gsheet_on_sheet_change()">
+                                        <option value=""><?php esc_html_e('-- Select a Google Sheet --', 'chartivio'); ?></option>
+                                        <?php if ($gsheet_id !== ''): ?>
+                                            <option value="<?php echo esc_attr($gsheet_id); ?>" selected><?php echo esc_html($gsheet_name !== '' ? $gsheet_name : $gsheet_id); ?></option>
+                                        <?php endif; ?>
+                                    </select>
+                                </div>
+
+                                <div class="chartivio-gsheet-row-2">
+                                    <div class="chartivio-gsheet-field">
+                                        <label for="chartivio_gsheet_tab">Worksheet Tab</label>
+                                        <select name="chartivio_gsheet_tab" id="chartivio_gsheet_tab" onchange="chartivio_local_autosave();">
+                                            <option value=""><?php esc_html_e('First Tab (Auto)', 'chartivio'); ?></option>
+                                            <?php if ($gsheet_tab !== ''): ?>
+                                                <option value="<?php echo esc_attr($gsheet_tab); ?>" selected><?php echo esc_html($gsheet_tab); ?></option>
+                                            <?php endif; ?>
+                                        </select>
+                                    </div>
+                                    <div class="chartivio-gsheet-field">
+                                        <label for="chartivio_gsheet_range">Range (Optional)</label>
+                                        <input type="text" name="chartivio_gsheet_range" id="chartivio_gsheet_range" class="chartivio-input-text" placeholder="e.g. A1:D50" value="<?php echo esc_attr($gsheet_range); ?>" oninput="chartivio_local_autosave();">
+                                    </div>
+                                </div>
+
+                                <div class="chartivio-gsheet-row-2" style="align-items:end;">
+                                    <div class="chartivio-gsheet-field">
+                                        <label for="chartivio_gsheet_sync">Auto-Sync</label>
+                                        <select name="chartivio_gsheet_sync" id="chartivio_gsheet_sync" onchange="chartivio_local_autosave();">
+                                            <option value="manual" <?php selected($gsheet_sync, 'manual'); ?>>Manual Only</option>
+                                            <option value="15min" <?php selected($gsheet_sync, '15min'); ?>>Every 15 Minutes</option>
+                                            <option value="hourly" <?php selected($gsheet_sync, 'hourly'); ?>>Hourly</option>
+                                            <option value="daily" <?php selected($gsheet_sync, 'daily'); ?>>Daily</option>
+                                        </select>
+                                    </div>
+                                    <div class="chartivio-gsheet-field">
+                                        <button type="button" class="button button-primary" id="chartivio-gsheet-sync-btn" onclick="chartivio_gsheet_sync_now(this)">Sync Sheet Data</button>
+                                    </div>
+                                </div>
+
+                                <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#64748b;">
+                                    <span id="chartivio-gsheet-last-sync">
+                                        <?php
+                                        echo $gsheet_last_sync > 0
+                                            ? esc_html('Last synced: ' . wp_date(get_option('date_format') . ' ' . get_option('time_format'), $gsheet_last_sync))
+                                            : esc_html__('Not synced yet', 'chartivio');
+                                        ?>
+                                    </span>
+                                </div>
+
+                                <div id="chartivio-gsheet-preview-container" class="chartivio-table-wrapper" style="max-height:200px; <?php echo (!empty($gsheet_data) && is_array($gsheet_data)) ? '' : 'display:none;'; ?>">
+                                    <table class="chartivio-table" id="chartivio-gsheet-preview-table">
+                                        <thead>
+                                            <?php if (!empty($gsheet_data[0]) && is_array($gsheet_data[0])): ?>
+                                                <tr>
+                                                    <?php foreach ($gsheet_data[0] as $h): ?>
+                                                        <th><?php echo esc_html($h); ?></th>
+                                                    <?php endforeach; ?>
+                                                </tr>
+                                            <?php endif; ?>
+                                        </thead>
+                                        <tbody>
+                                            <?php if (!empty($gsheet_data) && is_array($gsheet_data) && count($gsheet_data) > 1): ?>
+                                                <?php foreach (array_slice($gsheet_data, 1, 10) as $row): ?>
+                                                    <tr>
+                                                        <?php foreach ((array) $row as $cell): ?>
+                                                            <td><?php echo esc_html($cell); ?></td>
+                                                        <?php endforeach; ?>
+                                                    </tr>
+                                                <?php endforeach; ?>
+                                            <?php endif; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endif; ?>
+                        </div>
                     </div>
 
                     <!-- CSV Panel -->
@@ -428,6 +575,23 @@ function chartivio_save_meta_box_data($post_id)
         update_post_meta($post_id, '_chartivio_xaxis_label', sanitize_text_field(wp_unslash($_POST['chartivio_xaxis_label'])));
     if (isset($_POST['chartivio_yaxis_label']))
         update_post_meta($post_id, '_chartivio_yaxis_label', sanitize_text_field(wp_unslash($_POST['chartivio_yaxis_label'])));
+
+    if (isset($_POST['chartivio_gsheet_id']))
+        update_post_meta($post_id, '_chartivio_gsheet_id', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_id'])));
+    if (isset($_POST['chartivio_gsheet_name']))
+        update_post_meta($post_id, '_chartivio_gsheet_name', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_name'])));
+    if (isset($_POST['chartivio_gsheet_tab']))
+        update_post_meta($post_id, '_chartivio_gsheet_tab', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_tab'])));
+    if (isset($_POST['chartivio_gsheet_range']))
+        update_post_meta($post_id, '_chartivio_gsheet_range', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_range'])));
+    if (isset($_POST['chartivio_gsheet_sync']))
+        update_post_meta($post_id, '_chartivio_gsheet_sync', sanitize_key(wp_unslash($_POST['chartivio_gsheet_sync'])));
+    if (isset($_POST['chartivio_gsheet_data_json']) && $_POST['chartivio_gsheet_data_json'] !== '') {
+        $gs_rows = json_decode(wp_unslash($_POST['chartivio_gsheet_data_json']), true);
+        if (is_array($gs_rows)) {
+            update_post_meta($post_id, '_chartivio_gsheet_data', chartivio_sanitize_manual_data($gs_rows));
+        }
+    }
 }
 add_action('save_post', 'chartivio_save_meta_box_data');
 
@@ -487,6 +651,23 @@ function chartivio_ajax_save_chart()
         update_post_meta($post_id, '_chartivio_xaxis_label', sanitize_text_field(wp_unslash($_POST['chartivio_xaxis_label'])));
     if (isset($_POST['chartivio_yaxis_label']))
         update_post_meta($post_id, '_chartivio_yaxis_label', sanitize_text_field(wp_unslash($_POST['chartivio_yaxis_label'])));
+
+    if (isset($_POST['chartivio_gsheet_id']))
+        update_post_meta($post_id, '_chartivio_gsheet_id', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_id'])));
+    if (isset($_POST['chartivio_gsheet_name']))
+        update_post_meta($post_id, '_chartivio_gsheet_name', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_name'])));
+    if (isset($_POST['chartivio_gsheet_tab']))
+        update_post_meta($post_id, '_chartivio_gsheet_tab', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_tab'])));
+    if (isset($_POST['chartivio_gsheet_range']))
+        update_post_meta($post_id, '_chartivio_gsheet_range', sanitize_text_field(wp_unslash($_POST['chartivio_gsheet_range'])));
+    if (isset($_POST['chartivio_gsheet_sync']))
+        update_post_meta($post_id, '_chartivio_gsheet_sync', sanitize_key(wp_unslash($_POST['chartivio_gsheet_sync'])));
+    if (isset($_POST['chartivio_gsheet_data_json']) && $_POST['chartivio_gsheet_data_json'] !== '') {
+        $gs_rows = json_decode(wp_unslash($_POST['chartivio_gsheet_data_json']), true);
+        if (is_array($gs_rows)) {
+            update_post_meta($post_id, '_chartivio_gsheet_data', chartivio_sanitize_manual_data($gs_rows));
+        }
+    }
 
     // Update Title and ensure post is published
     $post = get_post($post_id);

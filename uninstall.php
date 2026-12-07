@@ -29,3 +29,8 @@ if (!empty($chartivio_posts)) {
         wp_delete_post($post_id, true);
     }
 }
+
+delete_option('chartivio_google_client_id');
+delete_option('chartivio_google_client_secret');
+delete_option('chartivio_google_tokens');
+wp_clear_scheduled_hook('chartivio_google_sheets_cron');
