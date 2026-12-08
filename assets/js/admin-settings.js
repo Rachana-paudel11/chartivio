@@ -30,6 +30,52 @@ jQuery(document).ready(function () {
 var chartivio_saved_snapshot = chartivio_admin_vars.saved_snapshot;
 var chartivio_palettes = { 'default': ['#2271b1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'], 'pastel': ['#ffb3ba', '#ffdfba', '#ffffba', '#baffc9', '#bae1ff', '#e6e6fa'], 'ocean': ['#0077be', '#009688', '#4db6ac', '#80cbc4', '#b2dfdb', '#004d40'], 'sunset': ['#ff4500', '#ff8c00', '#ffa500', '#ffd700', '#ff6347', '#ff7f50'], 'neon': ['#ff00ff', '#00ffff', '#00ff00', '#ffff00', '#ff0000', '#7b00ff'], 'forest': ['#228B22', '#32CD32', '#90EE90', '#006400', '#556B2F', '#8FBC8F'] };
 
+function chartivio_admin_normalize_google_url(rawUrl) {
+    if (!rawUrl) return rawUrl;
+    try {
+        var u = new URL(rawUrl);
+        var host = (u.hostname || '').toLowerCase();
+        var path = u.pathname || '';
+
+        if (host === 'docs.google.com' && path.indexOf('/spreadsheets/') !== -1) {
+            if (path.indexOf('/export') !== -1) return rawUrl;
+
+            var pubMatch = path.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/e\/([a-zA-Z0-9_-]+)\/pub(?:html)?/i);
+            if (pubMatch) {
+                var pubOut = 'https://docs.google.com/spreadsheets/d/e/' + pubMatch[1] + '/pub?output=csv';
+                var pubGid = u.searchParams.get('gid');
+                if (pubGid) pubOut += '&gid=' + encodeURIComponent(pubGid) + '&single=true';
+                return pubOut;
+            }
+
+            var sheetMatch = path.match(/\/spreadsheets\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]+)/);
+            if (sheetMatch) {
+                var out = 'https://docs.google.com/spreadsheets/d/' + sheetMatch[1] + '/export?format=csv';
+                var gid = u.searchParams.get('gid');
+                if (!gid && u.hash && u.hash.indexOf('gid=') !== -1) {
+                    var hm = u.hash.match(/gid=([0-9]+)/);
+                    if (hm) gid = hm[1];
+                }
+                if (gid) out += '&gid=' + encodeURIComponent(gid);
+                return out;
+            }
+        }
+
+        if (host === 'drive.google.com') {
+            if (path.indexOf('/uc') !== -1) return rawUrl;
+            var fileMatch = path.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+            if (fileMatch) {
+                return 'https://drive.google.com/uc?export=download&id=' + fileMatch[1];
+            }
+            var qId = u.searchParams.get('id');
+            if (qId) {
+                return 'https://drive.google.com/uc?export=download&id=' + encodeURIComponent(qId);
+            }
+        }
+    } catch (e) {}
+    return rawUrl;
+}
+
 function chartivio_parse_csv(str) {
     if (!str) return [];
     // Remove UTF-8 BOM if present
@@ -451,7 +497,8 @@ async function chartivio_update_live_preview() {
                 jQuery('#chartivio-status').show().text('Loading CSV...').css({ 'color': '#3b82f6', 'background': '#eff6ff' });
                 
                 // Use AJAX Proxy to bypass CORS issues
-                const proxyUrl = ajaxurl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(currentUrl);
+                const targetCsvUrl = chartivio_admin_normalize_google_url(currentUrl);
+                const proxyUrl = ajaxurl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(targetCsvUrl);
                 const response = await fetch(proxyUrl);
                 
                 // Race condition check: Ensure source and URL haven't changed during fetch
@@ -459,12 +506,22 @@ async function chartivio_update_live_preview() {
 
 
                 if (!response.ok) {
-                    throw new Error('Failed to fetch CSV (' + response.status + '): ' + (response.statusText || 'Unknown Error'));
+                    var errText = 'Failed to fetch CSV (' + response.status + '): ' + (response.statusText || 'Unknown Error');
+                    try {
+                        var errJson = await response.json();
+                        if (errJson && errJson.data && errJson.data.message) {
+                            errText = errJson.data.message;
+                        }
+                    } catch (parseErr) {}
+                    throw new Error(errText);
                 }
 
                 const text = await response.text();
                 if (!text || text.trim() === '') {
                     throw new Error('CSV file is empty');
+                }
+                if (/^\s*(?:<!doctype\s+html|<html|<head|<meta|<script|<body)/i.test(text.replace(/^\uFEFF/, ''))) {
+                    throw new Error('Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).');
                 }
 
                 const rows = chartivio_parse_csv(text.trim());
