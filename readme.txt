@@ -23,7 +23,7 @@ By utilizing **simple wordpress charts**, you ensure your audience stays engaged
 * **Interactive Bar Charts** – Highlight data trends with professional **data visualization**.
 * **Minimalst Line Graphs** – Keep your site fast with a **lightweight charts** design.
 * **Responsive Pie & Doughnut Charts** – Perfectly **responsive charts** that scale for any mobile device.
-* **Dynamic CSV Integration** – The easiest **csv to chart** workflow available for WordPress.
+* **Dynamic CSV & Google Sheets Integration** – Import local `.csv` files into the table, export tables to CSV, or link public CSV, Google Sheets, and Google Drive URLs.
 
 == Installation ==
 
@@ -37,8 +37,11 @@ By utilizing **simple wordpress charts**, you ensure your audience stays engaged
 = How do I display a chart on my site? =
 Simply create your chart, copy the unique shortcode, and paste it into any Post, Page, or Widget area.
 
-= Can I import data from Excel? =
-Yes! Use our **csv to chart** feature. Save your Excel file as a .csv, upload it or link the URL, and Chartivio handles the rest.
+= Can I import or export CSV data? =
+Yes. In **Manual Data Entry**, click **Import CSV** in the table header to load a `.csv` file directly into the editable table, or click **Export CSV** to download your table as a `.csv` file. You can also switch Data Source to **Import from CSV (URL)** and paste a direct `.csv` link.
+
+= Can I use Google Sheets or Google Drive links? =
+Yes. Set your Google Sheet or Drive `.csv` file sharing to **Anyone with the link (Viewer)**, paste the link into **Import from CSV (URL)**, and click **Load** (or press Enter). Chartivio automatically converts standard Google Sheets `/edit` and Google Drive `/file/d/...` links into CSV exports.
 
 = How do I make my charts responsive? =
 All charts created with Chartivio are fully responsive by default. They automatically adjust to fit any screen size, from mobile devices to large desktops, ensuring a perfect viewing experience for your audience.
