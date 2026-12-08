@@ -4,7 +4,7 @@ Tags: chart, charts, data visualization, pie chart, bar chart
 Requires at least: 5.0
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.1.1
+Stable tag: 1.2.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -60,6 +60,12 @@ This plugin includes the following third-party library:
 * Used for rendering interactive charts
 
 == Changelog ==
+
+= 1.2.0 =
+* Added: Local CSV file import directly into the Manual Data Table.
+* Added: CSV export button to download a chart's data table as a `.csv` file.
+* Added: Automatic support for public Google Sheets and Google Drive CSV links in the CSV URL data source.
+* Improved: Clear error reporting when a Google file is private or returns HTML instead of CSV.
 
 = 1.1.1 =
 * Fixed: CSV CORS issues by implementing a server-side AJAX proxy (`chartivio_fetch_csv`).
