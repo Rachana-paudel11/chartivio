@@ -252,8 +252,27 @@ function chartivio_render_main_box($post)
                     <!-- Manual Panel -->
                     <div class="chartivio-card chartivio-source-panel chartivio-manual-panel" id="chartivio-manual-panel"
                         style="<?php echo ($active_source === 'manual') ? 'display:flex;' : 'display:none;'; ?>">
-                        <div class="chartivio-card-header">
+                        <div class="chartivio-card-header" style="gap: 8px; flex-wrap: wrap;">
                             <span>Manual Data Table</span>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <button type="button" class="button button-small" onclick="chartivio_trigger_csv_import()" style="display: inline-flex; align-items: center; gap: 4px;">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="17 8 12 3 7 8"></polyline>
+                                        <line x1="12" y1="3" x2="12" y2="15"></line>
+                                    </svg>
+                                    Import CSV
+                                </button>
+                                <button type="button" class="button button-small" onclick="chartivio_export_manual_csv()" style="display: inline-flex; align-items: center; gap: 4px;">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                        <polyline points="7 10 12 15 17 10"></polyline>
+                                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                                    </svg>
+                                    Export CSV
+                                </button>
+                                <input type="file" id="chartivio_csv_file_input" accept=".csv,text/csv" style="display:none;" onchange="chartivio_import_csv_file(this)">
+                            </div>
                         </div>
                         <div class="chartivio-card-body" id="chartivio-manual-body">
                             <div class="chartivio-table-wrapper">
@@ -308,9 +327,6 @@ function chartivio_render_main_box($post)
                                     Row</button>
                                 <button type="button" class="button button-secondary" onclick="chartivio_add_column()">+
                                     Add Column</button>
-                                <button type="button" class="button button-secondary" onclick="chartivio_trigger_csv_import()">Import CSV</button>
-                                <button type="button" class="button button-secondary" onclick="chartivio_export_manual_csv()">Export CSV</button>
-                                <input type="file" id="chartivio_csv_file_input" accept=".csv,text/csv" style="display:none;" onchange="chartivio_import_csv_file(this)">
                             </div>
                         </div>
                     </div>
