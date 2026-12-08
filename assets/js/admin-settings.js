@@ -956,3 +956,147 @@ function chartivio_shake_csv_source() {
         jQuery('#chartivio_csv_url').focus();
     }, 500);
 }
+
+/**
+ * Trigger local CSV file picker for Manual Data Table
+ */
+function chartivio_trigger_csv_import() {
+    var input = document.getElementById('chartivio_csv_file_input');
+    if (input) {
+        input.value = '';
+        input.click();
+    }
+}
+
+/**
+ * Import a local CSV file into the Manual Data Table
+ */
+function chartivio_import_csv_file(input) {
+    if (!input || !input.files || !input.files[0]) {
+        return;
+    }
+
+    var file = input.files[0];
+    if (!/\.csv$/i.test(file.name) && file.type && file.type.indexOf('csv') === -1 && file.type !== 'text/plain') {
+        alert('Please select a valid .csv file.');
+        input.value = '';
+        return;
+    }
+
+    var reader = new FileReader();
+    reader.onload = function (e) {
+        var rows = chartivio_parse_csv(e.target.result || '');
+        if (!rows || rows.length < 2) {
+            alert('CSV must contain a header row and at least one data row.');
+            input.value = '';
+            return;
+        }
+
+        var headers = rows[0].map(function (h) { return (h || '').trim(); });
+        var colCount = Math.max(headers.length, 2);
+        while (headers.length < colCount) {
+            headers.push('Series ' + headers.length);
+        }
+
+        var $theadTr = jQuery('.chartivio-manual-table thead tr');
+        var $tbody = jQuery('.chartivio-manual-table tbody');
+        $theadTr.empty();
+        $tbody.empty();
+
+        headers.forEach(function (h) {
+            var $th = jQuery('<th></th>');
+            var $inp = jQuery('<input type="text" name="chartivio_manual_data[0][]">')
+                .val(h)
+                .on('input', function () {
+                    chartivio_update_live_preview();
+                    chartivio_local_autosave();
+                });
+            $th.append($inp);
+            $theadTr.append($th);
+        });
+
+        $theadTr.append(
+            '<th style="width:45px !important; min-width:45px !important; max-width:45px !important; cursor:pointer !important; background: #eff6ff !important; text-align: center !important; font-size: 18px !important; font-weight: bold !important; color: var(--chartivio-primary) !important;" onclick="chartivio_add_column()" title="Add Column">+</th>'
+        );
+
+        var baseKey = Date.now();
+        rows.slice(1).forEach(function (row, rIdx) {
+            var $tr = jQuery('<tr></tr>');
+            var rowKey = baseKey + rIdx;
+            for (var c = 0; c < colCount; c++) {
+                var val = (row[c] !== undefined && row[c] !== null) ? String(row[c]).trim() : '';
+                var $td = jQuery('<td></td>');
+                var $cellInput = jQuery('<input type="text">')
+                    .attr('name', 'chartivio_manual_data[' + rowKey + '][]')
+                    .val(val)
+                    .on('input', function () {
+                        chartivio_update_live_preview();
+                        chartivio_local_autosave();
+                    });
+                $td.append($cellInput);
+                $tr.append($td);
+            }
+            var $delTd = jQuery('<td class="chartivio-delete-row">×</td>').on('click', function () {
+                jQuery(this).closest('tr').remove();
+                chartivio_update_live_preview();
+                chartivio_local_autosave();
+            });
+            $tr.append($delTd);
+            $tbody.append($tr);
+        });
+
+        chartivio_add_delete_col_controls();
+        chartivio_update_live_preview();
+        chartivio_local_autosave();
+        input.value = '';
+    };
+    reader.readAsText(file);
+}
+
+/**
+ * Export Manual Data Table as a CSV download
+ */
+function chartivio_export_manual_csv() {
+    var snap = chartivio_get_snapshot();
+    var allRows = [];
+    if (snap && snap.manual) {
+        if (snap.manual.headers && snap.manual.headers.length) {
+            allRows.push(snap.manual.headers);
+        }
+        if (snap.manual.rows && snap.manual.rows.length) {
+            snap.manual.rows.forEach(function (r) { allRows.push(r); });
+        }
+    }
+
+    if (allRows.length === 0) {
+        alert('No manual table data available to export.');
+        return;
+    }
+
+    var csvContent = '\uFEFF' + allRows.map(function (row) {
+        return row.map(function (cell) {
+            var str = (cell === undefined || cell === null) ? '' : String(cell);
+            // Guard against CSV formula injection in spreadsheets while keeping negative numbers intact
+            if (/^[=+\-@]/.test(str) && !/^-\d+(\.\d+)?$/.test(str)) {
+                str = "'" + str;
+            }
+            if (/[",\r\n]/.test(str)) {
+                str = '"' + str.replace(/"/g, '""') + '"';
+            }
+            return str;
+        }).join(',');
+    }).join('\r\n');
+
+    var title = (jQuery('input[name="post_title"]').val() || jQuery('#title').val() || 'chartivio-data')
+        .trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'chartivio-data';
+
+    var blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = title + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
