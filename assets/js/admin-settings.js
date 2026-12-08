@@ -156,6 +156,17 @@ function chartivio_SetSource(src) {
     chartivio_local_autosave();
 }
 function chartivio_BrowseCSV() { var media = wp.media({ title: 'Select CSV', multiple: false }).open().on('select', function () { var url = media.state().get('selection').first().toJSON().url; jQuery('#chartivio_csv_url').val(url); chartivio_update_live_preview(); chartivio_local_autosave(); }); }
+function chartivio_load_csv_url() {
+    var $input = jQuery('#chartivio_csv_url');
+    var url = ($input.val() || '').trim();
+    $input.val(url);
+    if (!url) {
+        chartivio_shake_csv_source();
+        return;
+    }
+    chartivio_update_live_preview();
+    chartivio_local_autosave();
+}
 function chartivio_ToggleCSVViewAll() {
     var $btn = jQuery('.chartivio-csv-view-all-btn');
     var $table = jQuery('.chartivio-csv-preview-table');

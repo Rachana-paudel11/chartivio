@@ -218,7 +218,9 @@ function chartivio_render_main_box($post)
                                         class="chartivio-input-text" style="flex:1;"
                                         placeholder="https://... or Google Sheets / Drive link"
                                         value="<?php echo esc_url($csv_url); ?>"
+                                        onkeydown="if (event.key === 'Enter') { event.preventDefault(); chartivio_load_csv_url(); }"
                                         oninput="chartivio_update_live_preview(); chartivio_local_autosave();">
+                                    <button type="button" class="button button-primary" onclick="chartivio_load_csv_url()">Load</button>
                                     <button type="button" class="button" onclick="chartivio_BrowseCSV()">Media</button>
                                 </div>
                                 <p style="margin: 0 0 10px 0; font-size: 11px; color: #64748b;">
