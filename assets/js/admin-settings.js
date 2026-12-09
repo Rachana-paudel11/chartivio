@@ -6,6 +6,17 @@ var chartivio_is_updating_preview = false; // Flag to prevent concurrent updates
 var chartivio_user_picked_type = false;
 var chartivio_last_csv_url = '';
 
+/**
+ * Parse formatted numbers (commas, currency symbols, percent signs) to float.
+ */
+function chartivio_parse_numeric_value(raw) {
+    if (raw === null || raw === undefined) return 0;
+    var cleaned = String(raw).replace(/[$€£¥₹,\s%]/g, '').trim();
+    if (!cleaned) return 0;
+    var num = parseFloat(cleaned);
+    return isNaN(num) ? 0 : num;
+}
+
 function chartivio_on_type_change() {
     chartivio_user_picked_type = true;
     chartivio_update_live_preview();
@@ -600,8 +611,7 @@ async function chartivio_update_live_preview() {
                     if (label === '') continue; // Skip rows with empty labels
                     labels.push(label);
                     for (var c = 0; c < datasets.length; c++) {
-                        var val = parseFloat((row[c + 1] || '').replace(/,/g, '').trim());
-                        datasets[c].data.push(isNaN(val) ? 0 : val);
+                        datasets[c].data.push(chartivio_parse_numeric_value(row[c + 1]));
                     }
                 }
 
@@ -685,7 +695,7 @@ async function chartivio_update_live_preview() {
                     // Skip the last column (delete button)
                     if (i === jQuery(this).closest('tr').find('td').length - 1) return;
                     if (colIndex > 0 && colIndex <= datasets.length) {
-                        var val = parseFloat(jQuery(this).find('input').val()) || 0;
+                        var val = chartivio_parse_numeric_value(jQuery(this).find('input').val());
                         datasets[colIndex - 1].data.push(val);
                     }
                     colIndex++;
@@ -918,6 +928,18 @@ jQuery(document).ready(function () {
             }
         } catch (e) { }
     }
+    // Pack manual table as JSON on classic WP form submit to bypass PHP max_input_vars truncation
+    jQuery('#post').on('submit', function () {
+        var $jsonField = jQuery('#chartivio_manual_json');
+        if ($jsonField.length) {
+            $jsonField.val(JSON.stringify(chartivio_get_snapshot().manual));
+            var $tableInputs = jQuery('.chartivio-manual-table input').prop('disabled', true);
+            setTimeout(function () {
+                $tableInputs.prop('disabled', false);
+            }, 1000);
+        }
+    });
+
     // Initialize autosave (no restore UI)
     chartivio_local_autosave();
 });
@@ -938,10 +960,10 @@ function snapshotsEqual(a, b) { try { return JSON.stringify(a) === JSON.stringif
 function chartivio_local_autosave(init) {
     var key = 'chartivio_autosave_' + chartivio_post_id;
     var curr = chartivio_get_snapshot();
-    var raw = JSON.stringify(curr);
-    localStorage.setItem(key, raw);
     // show restore button only when there's a local snapshot different from saved
     try {
+        var raw = JSON.stringify(curr);
+        localStorage.setItem(key, raw);
         var savedRaw = JSON && chartivio_saved_snapshot ? JSON.stringify(chartivio_saved_snapshot) : '';
         var hasDiff = savedRaw !== raw;
         /* don't show a restore button; we keep a local snapshot for safety but do not expose restore UI */

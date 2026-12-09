@@ -165,6 +165,17 @@ function chartivio_frontend_normalize_google_url(rawUrl) {
 }
 
 /**
+ * Parse formatted numbers (commas, currency symbols, percent signs) to float.
+ */
+function chartivio_frontend_parse_number(raw) {
+    if (raw === null || raw === undefined) return 0;
+    const cleaned = String(raw).replace(/[$€£¥₹,\s%]/g, '').trim();
+    if (!cleaned) return 0;
+    const num = parseFloat(cleaned);
+    return isNaN(num) ? 0 : num;
+}
+
+/**
  * Robust CSV Parser (Supports quotes and newlines)
  */
 function chartivio_frontend_parse_csv(str) {
@@ -444,7 +455,7 @@ function chartivio_init_frontend(config) {
                 if (!row || row.length < 2) continue;
                 labels.push((row[0] || '').trim());
                 for (let c = 0; c < datasets.length; c++) {
-                    datasets[c].data.push(parseFloat((row[c + 1] || '0').replace(/,/g, '')) || 0);
+                    datasets[c].data.push(chartivio_frontend_parse_number(row[c + 1]));
                 }
             }
 
@@ -498,7 +509,7 @@ function chartivio_init_frontend(config) {
                         labels.push((row[0] || '').toString().trim());
 
                         for (let c = 1; c < row.length; c++) {
-                            const value = parseFloat(row[c]) || 0;
+                            const value = chartivio_frontend_parse_number(row[c]);
                             if (datasets[c - 1]) {
                                 datasets[c - 1].data.push(value);
                             }
@@ -511,7 +522,7 @@ function chartivio_init_frontend(config) {
                     rows.forEach((row) => {
                         if (row.label !== undefined) {
                             labels.push(row.label.toString());
-                            datasets[0].data.push(parseFloat(row.value) || 0);
+                            datasets[0].data.push(chartivio_frontend_parse_number(row.value));
                         }
                     });
                 } else {

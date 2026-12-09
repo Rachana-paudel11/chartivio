@@ -269,6 +269,7 @@ function chartivio_render_main_box($post)
                     <!-- Manual Panel -->
                     <div class="chartivio-card chartivio-source-panel chartivio-manual-panel" id="chartivio-manual-panel"
                         style="<?php echo ($active_source === 'manual') ? 'display:flex;' : 'display:none;'; ?>">
+                        <input type="hidden" name="chartivio_manual_json" id="chartivio_manual_json" value="">
                         <div class="chartivio-card-header" style="gap: 8px; flex-wrap: wrap;">
                             <span>Manual Data Table</span>
                             <div style="display: flex; align-items: center; gap: 6px;">
@@ -398,6 +399,28 @@ function chartivio_render_main_box($post)
 }
 
 /**
+ * Decode packed JSON manual table payload ({headers, rows}) into sanitized 2D array.
+ */
+function chartivio_decode_manual_json($raw_json)
+{
+    $json = json_decode(wp_unslash($raw_json), true);
+    if (!is_array($json) || !isset($json['headers']) || !is_array($json['headers'])) {
+        return null;
+    }
+
+    $manual_data = array();
+    $manual_data[] = array_map('sanitize_text_field', $json['headers']);
+    if (isset($json['rows']) && is_array($json['rows'])) {
+        foreach ($json['rows'] as $row) {
+            if (is_array($row)) {
+                $manual_data[] = array_map('sanitize_text_field', $row);
+            }
+        }
+    }
+    return $manual_data;
+}
+
+/**
  * Sanitize manual data (recursive) to ensure stored values are safe.
  */
 function chartivio_sanitize_manual_data($data)
@@ -448,7 +471,15 @@ function chartivio_save_meta_box_data($post_id)
     if (get_post_type($post_id) !== 'chartivio')
         return;
 
-    if (isset($_POST['chartivio_manual_data'])) {
+    $manual_saved = false;
+    if (!empty($_POST['chartivio_manual_json'])) {
+        $decoded_manual = chartivio_decode_manual_json($_POST['chartivio_manual_json']);
+        if ($decoded_manual !== null) {
+            update_post_meta($post_id, '_chartivio_manual_data', $decoded_manual);
+            $manual_saved = true;
+        }
+    }
+    if (!$manual_saved && isset($_POST['chartivio_manual_data'])) {
         $manual = chartivio_sanitize_manual_data(map_deep(wp_unslash($_POST['chartivio_manual_data']), 'sanitize_text_field'));
         update_post_meta($post_id, '_chartivio_manual_data', $manual);
     }
@@ -498,16 +529,9 @@ function chartivio_ajax_save_chart()
     // Save Manual Data
     $manual_data = array();
     if (isset($_POST['manual_json'])) {
-        $json = json_decode(wp_unslash($_POST['manual_json']), true);
-        if ($json && isset($json['headers']) && is_array($json['headers'])) {
-            $manual_data[] = array_map('sanitize_text_field', $json['headers']);
-            if (isset($json['rows']) && is_array($json['rows'])) {
-                foreach ($json['rows'] as $row) {
-                    if (is_array($row)) {
-                        $manual_data[] = array_map('sanitize_text_field', $row);
-                    }
-                }
-            }
+        $decoded = chartivio_decode_manual_json($_POST['manual_json']);
+        if ($decoded !== null) {
+            $manual_data = $decoded;
         }
     }
     update_post_meta($post_id, '_chartivio_manual_data', $manual_data);
