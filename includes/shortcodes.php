@@ -78,9 +78,19 @@ function chartivio_render_shortcode($atts)
     $output = '<div class="chartivio-shortcode-wrapper">';
 
     $output .= '<div class="chartivio-inner" style="' . $inner_style . '">';
+    $output .= '<div class="chartivio-header-row">';
     $output .= '<h3 class="chartivio-title">' . esc_html($post->post_title) . '</h3>';
+    $output .= '<button type="button" class="chartivio-frontend-expand-btn" onclick="chartivio_toggle_frontend_expand(this)" aria-label="' . esc_attr__('Expand chart', 'chartivio') . '" title="' . esc_attr__('Expand chart', 'chartivio') . '">';
+    $output .= '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>';
+    $output .= '<span>' . esc_html__('Expand', 'chartivio') . '</span>';
+    $output .= '</button>';
+    $output .= '</div>';
     $output .= '<div class="chartivio-container" style="' . $chart_container_style . '">';
+    $output .= '<div class="chartivio-canvas-scroll">';
+    $output .= '<div class="chartivio-canvas-inner">';
     $output .= '<canvas id="' . esc_attr($unique_id) . '" data-config="' . esc_attr(wp_json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)) . '" style="display: block; max-width: 100%; max-height: 100%;"></canvas>';
+    $output .= '</div>';
+    $output .= '</div>';
     $output .= '<div id="' . esc_attr($unique_id) . '-error" class="chartivio-error-overlay"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg><div class="error-message"></div></div>';
     $output .= '</div>';
     $output .= '</div>';

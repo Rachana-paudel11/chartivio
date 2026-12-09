@@ -302,7 +302,7 @@ function chartivio_init_frontend(config) {
             if (realType === 'pie' || realType === 'doughnut') {
                 set.backgroundColor = colorArray;
                 set.borderColor = '#ffffff';
-                set.borderWidth = 2;
+                set.borderWidth = l.length > 30 ? 0 : (l.length > 12 ? 1 : 2);
             } else if (realType === 'bar') {
                 if (ds.length > 1) {
                     set.backgroundColor = singleColor;
@@ -315,10 +315,13 @@ function chartivio_init_frontend(config) {
             } else if (realType === 'line') {
                 set.backgroundColor = singleColor;
                 set.borderColor = singleColor;
-                set.borderWidth = 2;
+                set.borderWidth = l.length > 400 ? 1 : (l.length > 150 ? 1.5 : 2);
                 set.fill = false;
                 set.pointBackgroundColor = '#fff';
                 set.pointBorderColor = singleColor;
+                if (l.length > 150) {
+                    set.tension = 0.2;
+                }
                 // Performance: disable points for large datasets
                 if (l.length > 200) {
                     set.pointRadius = 0;
@@ -328,7 +331,7 @@ function chartivio_init_frontend(config) {
         });
 
         try {
-            new Chart(ctx, {
+            var chartInstance = new Chart(ctx, {
                 type: realType,
                 data: { labels: l, datasets: ds },
                 options: {
@@ -344,6 +347,7 @@ function chartivio_init_frontend(config) {
                         x: {
                             ticks: {
                                 autoSkip: true,
+                                maxTicksLimit: 8,
                                 maxRotation: 0,
                                 minRotation: 0
                             },
@@ -352,7 +356,7 @@ function chartivio_init_frontend(config) {
                     } : {},
                     plugins: {
                         legend: {
-                            display: config.legendPos !== 'none' && (ds.length > 1 || ['pie', 'doughnut'].includes(realType)),
+                            display: config.legendPos !== 'none' && ((['pie', 'doughnut'].includes(realType) && l.length <= 15) || (!['pie', 'doughnut'].includes(realType) && ds.length > 1)),
                             position: config.legendPos || 'top',
                             labels: {
                                 padding: 20,
@@ -383,6 +387,8 @@ function chartivio_init_frontend(config) {
                     }
                 }
             });
+            canvas._chartivioChart = chartInstance;
+            canvas._chartivioMeta = { count: l.length, type: realType };
             console.log('Chart created successfully');
         } catch (e) {
             console.error('Error creating Chart.js instance:', e);
@@ -556,4 +562,59 @@ function chartivio_init_frontend(config) {
         boot();
     }
 })();
+
+/**
+ * Toggle expanded lightbox view for frontend charts (especially large CSVs)
+ */
+function chartivio_toggle_frontend_expand(btn, forceClose) {
+    var wrapper = btn ? btn.closest('.chartivio-shortcode-wrapper') : document.querySelector('.chartivio-shortcode-wrapper.is-expanded');
+    if (!wrapper) return;
+
+    var expand = forceClose ? false : !wrapper.classList.contains('is-expanded');
+    wrapper.classList.toggle('is-expanded', expand);
+
+    var toggleBtn = wrapper.querySelector('.chartivio-frontend-expand-btn span');
+    if (toggleBtn) {
+        toggleBtn.textContent = expand ? 'Close' : 'Expand';
+    }
+
+    var canvas = wrapper.querySelector('canvas');
+    var inner = wrapper.querySelector('.chartivio-canvas-inner');
+    if (canvas && canvas._chartivioChart) {
+        var chart = canvas._chartivioChart;
+        var meta = canvas._chartivioMeta || { count: 0, type: 'line' };
+        if (inner) {
+            if (expand && (meta.type === 'line' || meta.type === 'bar') && meta.count > 80) {
+                inner.style.width = Math.min(3600, meta.count * 4) + 'px';
+                inner.style.minWidth = '100%';
+            } else {
+                inner.style.width = '100%';
+                inner.style.minWidth = '';
+            }
+        }
+        if (chart.options && chart.options.scales && chart.options.scales.x && chart.options.scales.x.ticks) {
+            chart.options.scales.x.ticks.maxTicksLimit = expand ? 16 : 8;
+        }
+        setTimeout(function () {
+            chart.resize();
+            chart.update('none');
+        }, 30);
+    }
+}
+
+document.addEventListener('click', function (e) {
+    var expanded = document.querySelector('.chartivio-shortcode-wrapper.is-expanded');
+    if (expanded && e.target === expanded) {
+        chartivio_toggle_frontend_expand(null, true);
+    }
+});
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+        var expanded = document.querySelector('.chartivio-shortcode-wrapper.is-expanded');
+        if (expanded) {
+            chartivio_toggle_frontend_expand(null, true);
+        }
+    }
+});
 

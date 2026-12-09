@@ -1132,3 +1132,40 @@ table.chartivio-table th .chartivio-col-control {
     backface-visibility: hidden;
     perspective: 1000px;
 }
+
+/* Canvas scroll container & Expand View */
+.chartivio-canvas-scroll {
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.chartivio-canvas-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
+}
+
+.chartivio-admin-wrapper.is-preview-expanded .chartivio-split-container {
+    flex-direction: column !important;
+    height: auto !important;
+}
+
+.chartivio-admin-wrapper.is-preview-expanded .chartivio-preview-panel {
+    flex: 0 0 auto;
+    width: 100%;
+    box-sizing: border-box;
+    border-right: none;
+    border-bottom: 1px solid var(--chartivio-border);
+}
+
+.chartivio-admin-wrapper.is-preview-expanded .chartivio-chart-container {
+    max-width: 100%;
+    height: 520px;
+    box-sizing: border-box;
+}
+
+.chartivio-admin-wrapper.is-preview-expanded .chartivio-settings-panel {
+    min-height: 520px;
+}

@@ -3,6 +3,41 @@ var chartivio_post_id = chartivio_admin_vars.post_id;
 var chartivio_admin_nonce = chartivio_admin_vars.nonce;
 var chartivio_current_csv_data = null; // Store parsed CSV data for snapshot comparison
 var chartivio_is_updating_preview = false; // Flag to prevent concurrent updates
+var chartivio_user_picked_type = false;
+var chartivio_last_csv_url = '';
+
+function chartivio_on_type_change() {
+    chartivio_user_picked_type = true;
+    chartivio_update_live_preview();
+    chartivio_toggle_axis_fields();
+    chartivio_local_autosave();
+}
+
+function chartivio_maybe_recommend_chart_type(rowCount, seriesCount) {
+    var $typeSelect = jQuery('#chartivio_type');
+    var currentType = $typeSelect.val() || 'pie';
+    if (chartivio_user_picked_type) return currentType;
+    if (currentType !== 'pie' && currentType !== 'doughnut') return currentType;
+
+    var recommended = null;
+    if (rowCount > 25) {
+        recommended = 'line';
+    } else if (rowCount > 12 || (seriesCount > 1 && rowCount > 8)) {
+        recommended = 'bar';
+    }
+
+    if (recommended && recommended !== currentType) {
+        $typeSelect.val(recommended);
+        chartivio_toggle_axis_fields();
+        chartivio_local_autosave();
+        var label = recommended === 'line' ? 'Line Chart' : 'Bar Chart';
+        jQuery('#chartivio-status').show()
+            .text('Switched to ' + label + ' (' + rowCount + ' rows)')
+            .css({ 'color': '#2271b1', 'background': '#eff6ff' });
+        return recommended;
+    }
+    return currentType;
+}
 
 /**
  * Toggle X-Axis and Y-Axis title fields visibility based on chart type
@@ -155,7 +190,7 @@ function chartivio_SetSource(src) {
     chartivio_update_live_preview();
     chartivio_local_autosave();
 }
-function chartivio_BrowseCSV() { var media = wp.media({ title: 'Select CSV', multiple: false }).open().on('select', function () { var url = media.state().get('selection').first().toJSON().url; jQuery('#chartivio_csv_url').val(url); chartivio_update_live_preview(); chartivio_local_autosave(); }); }
+function chartivio_BrowseCSV() { var media = wp.media({ title: 'Select CSV', multiple: false }).open().on('select', function () { var url = media.state().get('selection').first().toJSON().url; chartivio_user_picked_type = false; jQuery('#chartivio_csv_url').val(url); chartivio_update_live_preview(); chartivio_local_autosave(); }); }
 function chartivio_load_csv_url() {
     var $input = jQuery('#chartivio_csv_url');
     var url = ($input.val() || '').trim();
@@ -164,6 +199,7 @@ function chartivio_load_csv_url() {
         chartivio_shake_csv_source();
         return;
     }
+    chartivio_user_picked_type = false;
     chartivio_update_live_preview();
     chartivio_local_autosave();
 }
@@ -496,6 +532,12 @@ async function chartivio_update_live_preview() {
         // Capture current state to handle race conditions
         var currentSource = jQuery('#chartivio_active_source').val() || 'manual';
         var currentUrl = jQuery('#chartivio_csv_url').val();
+        if (currentSource === 'csv' && currentUrl && currentUrl !== chartivio_last_csv_url) {
+            if (chartivio_last_csv_url !== '') {
+                chartivio_user_picked_type = false;
+            }
+            chartivio_last_csv_url = currentUrl;
+        }
 
         var labels = [], datasets = [];
 
@@ -689,6 +731,9 @@ async function chartivio_update_live_preview() {
             jQuery('.chartivio-status').show().text('All values are zero').css({ 'color': '#f59e0b', 'background': '#fffbeb' });
         }
 
+        // Automatically pick Bar/Line when large or multi-series data is loaded on default Pie/Doughnut
+        chartType = chartivio_maybe_recommend_chart_type(labels.length, datasets.length);
+
         // Apply colors and performance optimizations to datasets
         datasets.forEach((ds, i) => {
             const colorArray = labels.map((_, j) => palette[j % palette.length] || '#ccc');
@@ -701,7 +746,7 @@ async function chartivio_update_live_preview() {
             if (chartType === 'pie' || chartType === 'doughnut') {
                 ds.backgroundColor = colorArray;
                 ds.borderColor = '#ffffff';
-                ds.borderWidth = 2;
+                ds.borderWidth = labels.length > 30 ? 0 : (labels.length > 12 ? 1 : 2);
             } else if (chartType === 'bar') {
                 if (datasets.length > 1) {
                     ds.backgroundColor = singleColor;
@@ -714,10 +759,13 @@ async function chartivio_update_live_preview() {
             } else if (chartType === 'line') {
                 ds.backgroundColor = singleColor;
                 ds.borderColor = singleColor;
-                ds.borderWidth = 2;
+                ds.borderWidth = labels.length > 400 ? 1 : (labels.length > 150 ? 1.5 : 2);
                 ds.fill = false;
                 ds.pointBackgroundColor = '#fff';
                 ds.pointBorderColor = singleColor;
+                if (labels.length > 150) {
+                    ds.tension = 0.2;
+                }
                 // Performance: disable points for large datasets
                 if (labels.length > 200) {
                     ds.pointRadius = 0;
@@ -725,6 +773,9 @@ async function chartivio_update_live_preview() {
                 }
             }
         });
+
+        var isExpandedPreview = jQuery('.chartivio-admin-wrapper').hasClass('is-preview-expanded');
+        chartivio_apply_admin_canvas_width(labels.length, chartType);
 
         // Create the chart
         chartivio_LiveChart = new Chart(ctx, {
@@ -745,6 +796,7 @@ async function chartivio_update_live_preview() {
                     x: {
                         ticks: {
                             autoSkip: true,
+                            maxTicksLimit: isExpandedPreview ? 14 : 6,
                             maxRotation: 0,
                             minRotation: 0
                         },
@@ -756,7 +808,7 @@ async function chartivio_update_live_preview() {
                 } : {},
                 plugins: {
                     legend: {
-                        display: legendPos !== 'none' && (datasets.length > 1 || ['pie', 'doughnut'].includes(chartType)),
+                        display: legendPos !== 'none' && ((['pie', 'doughnut'].includes(chartType) && labels.length <= 15) || (!['pie', 'doughnut'].includes(chartType) && datasets.length > 1)),
                         position: legendPos || 'top'
                     },
                     tooltip: {
@@ -792,6 +844,10 @@ async function chartivio_update_live_preview() {
     }
 }
 jQuery(document).ready(function () {
+    if (chartivio_saved_snapshot && (chartivio_saved_snapshot.csv_url || (chartivio_saved_snapshot.manual && chartivio_saved_snapshot.manual.rows && chartivio_saved_snapshot.manual.rows.length > 0))) {
+        chartivio_user_picked_type = true;
+        chartivio_last_csv_url = chartivio_saved_snapshot.csv_url || '';
+    }
     // Initial render: ensure Chart.js is loaded
     function initPreview() {
         if (typeof Chart === 'undefined') {
@@ -1113,6 +1169,7 @@ function chartivio_import_csv_file(input) {
             $tbody.append($tr);
         });
 
+        chartivio_user_picked_type = false;
         chartivio_add_delete_col_controls();
         chartivio_update_live_preview();
         chartivio_local_autosave();
@@ -1168,3 +1225,53 @@ function chartivio_export_manual_csv() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 }
+
+/**
+ * Resize admin canvas wrapper for wide expanded view on large datasets
+ */
+function chartivio_apply_admin_canvas_width(rowCount, chartType) {
+    var $inner = jQuery('.chartivio-preview-panel .chartivio-canvas-inner');
+    if (!$inner.length) return;
+    var isExpanded = jQuery('.chartivio-admin-wrapper').hasClass('is-preview-expanded');
+    if (isExpanded && (chartType === 'line' || chartType === 'bar') && rowCount > 80) {
+        var widePx = Math.min(3600, rowCount * 4);
+        $inner.css({ width: widePx + 'px', minWidth: '100%' });
+    } else {
+        $inner.css({ width: '100%', minWidth: '' });
+    }
+}
+
+/**
+ * Toggle expanded full-width live preview in chart editor
+ */
+function chartivio_toggle_expand_preview() {
+    var $wrap = jQuery('.chartivio-admin-wrapper');
+    var $btn = jQuery('#chartivio-expand-preview-btn');
+    var expanded = !$wrap.hasClass('is-preview-expanded');
+    $wrap.toggleClass('is-preview-expanded', expanded);
+
+    if ($btn.length) {
+        $btn.find('span').text(expanded ? 'Collapse' : 'Expand');
+    }
+
+    if (chartivio_LiveChart) {
+        var count = (chartivio_LiveChart.data && chartivio_LiveChart.data.labels) ? chartivio_LiveChart.data.labels.length : 0;
+        var type = chartivio_LiveChart.config ? chartivio_LiveChart.config.type : 'line';
+        chartivio_apply_admin_canvas_width(count, type);
+        if (chartivio_LiveChart.options && chartivio_LiveChart.options.scales && chartivio_LiveChart.options.scales.x && chartivio_LiveChart.options.scales.x.ticks) {
+            chartivio_LiveChart.options.scales.x.ticks.maxTicksLimit = expanded ? 14 : 6;
+        }
+        setTimeout(function () {
+            if (chartivio_LiveChart) {
+                chartivio_LiveChart.resize();
+                chartivio_LiveChart.update('none');
+            }
+        }, 30);
+    }
+}
+
+jQuery(document).on('keydown', function (e) {
+    if (e.key === 'Escape' && jQuery('.chartivio-admin-wrapper').hasClass('is-preview-expanded')) {
+        chartivio_toggle_expand_preview();
+    }
+});

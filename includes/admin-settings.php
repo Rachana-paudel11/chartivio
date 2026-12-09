@@ -151,7 +151,7 @@ function chartivio_render_main_box($post)
                     Chart Type
                 </label>
                 <select name="chartivio_type" id="chartivio_type"
-                    onchange="chartivio_update_live_preview(); chartivio_toggle_axis_fields(); chartivio_local_autosave();">
+                    onchange="chartivio_on_type_change();">
                     <option value="pie" <?php selected($chart_type, 'pie'); ?>>Pie Chart</option>
                     <option value="doughnut" <?php selected($chart_type, 'doughnut'); ?>>Doughnut</option>
                     <option value="bar" <?php selected($chart_type, 'bar'); ?>>Bar Chart</option>
@@ -176,10 +176,25 @@ function chartivio_render_main_box($post)
             <div class="chartivio-preview-panel">
                 <div class="chartivio-preview-header">
                     <h3>Live Preview</h3>
-                    <span id="chartivio-status"></span>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <span id="chartivio-status"></span>
+                        <button type="button" id="chartivio-expand-preview-btn" class="button button-small" onclick="chartivio_toggle_expand_preview()" title="Toggle expanded preview for large charts" style="display:inline-flex; align-items:center; gap:4px;">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="15 3 21 3 21 9"></polyline>
+                                <polyline points="9 21 3 21 3 15"></polyline>
+                                <line x1="21" y1="3" x2="14" y2="10"></line>
+                                <line x1="3" y1="21" x2="10" y2="14"></line>
+                            </svg>
+                            <span>Expand</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="chartivio-chart-container" style="position: relative;">
-                    <canvas id="chartivio-live-chart"></canvas>
+                    <div class="chartivio-canvas-scroll">
+                        <div class="chartivio-canvas-inner">
+                            <canvas id="chartivio-live-chart"></canvas>
+                        </div>
+                    </div>
                     <div id="chartivio-error-overlay" class="chartivio-error-overlay" style="display:none; flex-direction: column !important; align-items: center !important; justify-content: center !important; gap: 15px !important;" onclick="chartivio_shake_csv_source()">
                         <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #ef4444; margin-bottom: 5px;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
                         <div class="error-message" style="color: #ef4444; font-weight: 500; text-align: center; line-height: 1.4; max-width: 320px;"></div>

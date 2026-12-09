@@ -22,12 +22,84 @@
     box-sizing: border-box;
 }
 
-.chartivio-title {
+.chartivio-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     margin: 0 0 15px 0;
+}
+
+.chartivio-title {
+    margin: 0;
     font-size: 1.25rem;
     font-weight: 600;
     color: #1e293b;
     line-height: 1.4;
+}
+
+.chartivio-frontend-expand-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.chartivio-frontend-expand-btn:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+    color: #0f172a;
+}
+
+.chartivio-canvas-scroll {
+    width: 100%;
+    height: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+.chartivio-canvas-inner {
+    width: 100%;
+    height: 100%;
+    position: relative;
+}
+
+.chartivio-shortcode-wrapper.is-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    background: rgba(15, 23, 42, 0.6);
+    padding: 24px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.chartivio-shortcode-wrapper.is-expanded .chartivio-inner {
+    width: 100% !important;
+    max-width: 1320px !important;
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 20px 24px;
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+}
+
+.chartivio-shortcode-wrapper.is-expanded .chartivio-container {
+    height: 72vh !important;
+    max-height: 680px !important;
+    box-shadow: none;
 }
 
 .chartivio-container {
@@ -67,9 +139,13 @@
         margin-bottom: 20px;
     }
 
+    .chartivio-header-row {
+        margin: 0 0 10px 0;
+    }
+
     .chartivio-title {
         font-size: 1.1rem;
-        margin: 0 0 10px 0;
+        margin: 0;
     }
 
     /* Scale container height for mobile (Uses CSS Variable set in shortcode) */
@@ -90,9 +166,13 @@
         margin-bottom: 15px;
     }
 
+    .chartivio-header-row {
+        margin: 0 0 8px 0;
+    }
+
     .chartivio-title {
         font-size: 1rem;
-        margin: 0 0 8px 0;
+        margin: 0;
     }
 
     .chartivio-container {
