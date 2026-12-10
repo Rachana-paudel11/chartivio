@@ -582,11 +582,29 @@ function chartivio_toggle_frontend_expand(btn, forceClose) {
     if (!wrapper) return;
 
     var expand = forceClose ? false : !wrapper.classList.contains('is-expanded');
+
+    if (expand) {
+        if (!wrapper._chartivioAnchor && wrapper.parentNode) {
+            wrapper._chartivioAnchor = document.createComment('chartivio-portal-anchor');
+            wrapper.parentNode.insertBefore(wrapper._chartivioAnchor, wrapper);
+            wrapper._chartivioPrevBodyOverflow = document.body.style.overflow;
+            document.body.appendChild(wrapper);
+            document.body.style.overflow = 'hidden';
+        }
+    } else if (wrapper._chartivioAnchor && wrapper._chartivioAnchor.parentNode) {
+        wrapper._chartivioAnchor.parentNode.insertBefore(wrapper, wrapper._chartivioAnchor);
+        wrapper._chartivioAnchor.parentNode.removeChild(wrapper._chartivioAnchor);
+        wrapper._chartivioAnchor = null;
+        document.body.style.overflow = wrapper._chartivioPrevBodyOverflow || '';
+    }
+
     wrapper.classList.toggle('is-expanded', expand);
 
-    var toggleBtn = wrapper.querySelector('.chartivio-frontend-expand-btn span');
+    var toggleBtn = wrapper.querySelector('.chartivio-frontend-expand-btn');
     if (toggleBtn) {
-        toggleBtn.textContent = expand ? 'Close' : 'Expand';
+        var label = expand ? 'Close chart' : 'Expand chart';
+        toggleBtn.setAttribute('aria-label', label);
+        toggleBtn.setAttribute('title', label);
     }
 
     var canvas = wrapper.querySelector('canvas');
