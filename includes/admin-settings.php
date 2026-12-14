@@ -38,9 +38,12 @@ function chartivio_admin_assets($hook)
             wp_enqueue_media();
             // Enqueue Chart.js v4.5.1 from local files
             wp_enqueue_script('chartjs', CHARTIVIO_URL . 'assets/js/chartjs/chart.umd.min.js', array(), '4.5.1', true);
-            wp_enqueue_style('chartivio-admin-style', CHARTIVIO_URL . 'assets/css/admin-style.css', array(), CHARTIVIO_VERSION);
+            $admin_css_ver = file_exists(CHARTIVIO_PATH . 'assets/css/admin-style.css') ? filemtime(CHARTIVIO_PATH . 'assets/css/admin-style.css') : CHARTIVIO_VERSION;
+            $admin_js_ver = file_exists(CHARTIVIO_PATH . 'assets/js/admin-settings.js') ? filemtime(CHARTIVIO_PATH . 'assets/js/admin-settings.js') : CHARTIVIO_VERSION;
 
-            wp_enqueue_script('chartivio-admin-settings', CHARTIVIO_URL . 'assets/js/admin-settings.js', array('jquery', 'chartjs'), CHARTIVIO_VERSION, true);
+            wp_enqueue_style('chartivio-admin-style', CHARTIVIO_URL . 'assets/css/admin-style.css', array(), $admin_css_ver);
+
+            wp_enqueue_script('chartivio-admin-settings', CHARTIVIO_URL . 'assets/js/admin-settings.js', array('jquery', 'chartjs'), $admin_js_ver, true);
 
             // Prepare Saved Snapshot Data for Localize Script
             $manual_data = get_post_meta($post->ID, '_chartivio_manual_data', true);

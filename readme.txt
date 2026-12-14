@@ -78,6 +78,10 @@ This plugin includes the following third-party library:
 * Added: CSV export button to download a chart's data table as a `.csv` file.
 * Added: Automatic support for public Google Sheets and Google Drive CSV links in the CSV URL data source.
 * Improved: Clear error reporting when a Google file is private or returns HTML instead of CSV.
+* Added: Full-viewport Expand View and automatic Bar/Line chart selection for large datasets.
+* Added: Spreadsheet-style arrow-key navigation across rows and columns in the Manual Data Table.
+* Improved: Instant live preview updates for X/Y axis titles, legend position, and color palettes without re-fetching remote CSVs.
+* Fixed: Parsing of comma-, currency-, and percent-formatted numbers and reliable saving for large manual data tables.
 
 = 1.1.1 =
 * Fixed: CSV CORS issues by implementing a server-side AJAX proxy (`chartivio_fetch_csv`).

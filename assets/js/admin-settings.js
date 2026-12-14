@@ -901,22 +901,47 @@ function chartivio_update_visual_options() {
 
     chartivio_apply_dataset_styles(dsList, labelCount, chartType, palette);
 
-    chartivio_LiveChart.options.plugins = chartivio_LiveChart.options.plugins || {};
-    chartivio_LiveChart.options.plugins.legend = chartivio_LiveChart.options.plugins.legend || {};
-    chartivio_LiveChart.options.plugins.legend.display = legendPos !== 'none' && ((['pie', 'doughnut'].indexOf(chartType) !== -1 && labelCount <= 15) || (['pie', 'doughnut'].indexOf(chartType) === -1 && dsList.length > 1));
-    chartivio_LiveChart.options.plugins.legend.position = legendPos || 'top';
+    if (typeof chartivio_LiveChart.getDatasetMeta === 'function') {
+        for (var d = 0; d < dsList.length; d++) {
+            var meta = chartivio_LiveChart.getDatasetMeta(d);
+            if (meta && meta.controller) {
+                meta.controller._sharedOptions = null;
+                meta.controller._cachedDataOpts = {};
+            }
+        }
+    }
+
+    var chartOpts = chartivio_LiveChart.options;
+    if (!chartOpts.plugins) {
+        chartOpts.plugins = {};
+    }
+    if (!chartOpts.plugins.legend) {
+        chartOpts.plugins.legend = {};
+    }
+    chartOpts.plugins.legend.display = legendPos !== 'none' && ((['pie', 'doughnut'].indexOf(chartType) !== -1 && labelCount <= 15) || (['pie', 'doughnut'].indexOf(chartType) === -1 && dsList.length > 1));
+    chartOpts.plugins.legend.position = legendPos || 'top';
 
     if (chartType === 'bar' || chartType === 'line') {
-        chartivio_LiveChart.options.scales = chartivio_LiveChart.options.scales || {};
-        chartivio_LiveChart.options.scales.x = chartivio_LiveChart.options.scales.x || {};
-        chartivio_LiveChart.options.scales.x.title = chartivio_LiveChart.options.scales.x.title || {};
-        chartivio_LiveChart.options.scales.x.title.display = !!xaxisLabel;
-        chartivio_LiveChart.options.scales.x.title.text = xaxisLabel;
+        if (!chartOpts.scales) {
+            chartOpts.scales = {};
+        }
+        if (!chartOpts.scales.x) {
+            chartOpts.scales.x = {};
+        }
+        if (!chartOpts.scales.x.title) {
+            chartOpts.scales.x.title = {};
+        }
+        chartOpts.scales.x.title.display = !!xaxisLabel;
+        chartOpts.scales.x.title.text = xaxisLabel;
 
-        chartivio_LiveChart.options.scales.y = chartivio_LiveChart.options.scales.y || {};
-        chartivio_LiveChart.options.scales.y.title = chartivio_LiveChart.options.scales.y.title || {};
-        chartivio_LiveChart.options.scales.y.title.display = !!yaxisLabel;
-        chartivio_LiveChart.options.scales.y.title.text = yaxisLabel;
+        if (!chartOpts.scales.y) {
+            chartOpts.scales.y = {};
+        }
+        if (!chartOpts.scales.y.title) {
+            chartOpts.scales.y.title = {};
+        }
+        chartOpts.scales.y.title.display = !!yaxisLabel;
+        chartOpts.scales.y.title.text = yaxisLabel;
     }
 
     chartivio_LiveChart.update('none');
