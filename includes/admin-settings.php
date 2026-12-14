@@ -357,7 +357,7 @@ function chartivio_render_main_box($post)
                             <div class="chartivio-setting-row">
                                 <span class="chartivio-setting-label">Legend Position</span>
                                 <select name="chartivio_legend_pos" id="chartivio_legend_pos"
-                                    onchange="chartivio_update_live_preview(); chartivio_local_autosave();">
+                                    onchange="chartivio_update_visual_options(); chartivio_local_autosave();">
                                     <option value="top" <?php selected($legend_pos, 'top'); ?>>Top</option>
                                     <option value="bottom" <?php selected($legend_pos, 'bottom'); ?>>Bottom</option>
                                     <option value="left" <?php selected($legend_pos, 'left'); ?>>Left</option>
@@ -368,7 +368,7 @@ function chartivio_render_main_box($post)
                             <div class="chartivio-setting-row">
                                 <span class="chartivio-setting-label">Color Palette</span>
                                 <select name="chartivio_palette" id="chartivio_palette"
-                                    onchange="chartivio_update_live_preview(); chartivio_local_autosave();">
+                                    onchange="chartivio_update_visual_options(); chartivio_local_autosave();">
                                     <option value="default" <?php selected($palette_key, 'default'); ?>>Standard</option>
                                     <option value="pastel" <?php selected($palette_key, 'pastel'); ?>>Pastel</option>
                                     <option value="ocean" <?php selected($palette_key, 'ocean'); ?>>Ocean</option>
@@ -381,13 +381,13 @@ function chartivio_render_main_box($post)
                                 <span class="chartivio-setting-label">X-Axis Title</span>
                                 <input type="text" name="chartivio_xaxis_label" id="chartivio_xaxis_label"
                                     value="<?php echo esc_attr($xaxis_label); ?>" style="width: 50% !important;"
-                                    oninput="chartivio_update_live_preview(); chartivio_local_autosave();">
+                                    oninput="chartivio_update_visual_options(); chartivio_local_autosave();">
                             </div>
                             <div class="chartivio-setting-row chartivio-yaxis-row" id="chartivio-yaxis-row">
                                 <span class="chartivio-setting-label">Y-Axis Title</span>
                                 <input type="text" name="chartivio_yaxis_label" id="chartivio_yaxis_label"
                                     value="<?php echo esc_attr($yaxis_label); ?>" style="width: 50% !important;"
-                                    oninput="chartivio_update_live_preview(); chartivio_local_autosave();">
+                                    oninput="chartivio_update_visual_options(); chartivio_local_autosave();">
                             </div>
                         </div>
                     </div>

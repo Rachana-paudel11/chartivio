@@ -3,6 +3,9 @@ var chartivio_post_id = chartivio_admin_vars.post_id;
 var chartivio_admin_nonce = chartivio_admin_vars.nonce;
 var chartivio_current_csv_data = null; // Store parsed CSV data for snapshot comparison
 var chartivio_is_updating_preview = false; // Flag to prevent concurrent updates
+var chartivio_preview_pending = false; // Re-run if an update was triggered mid-flight
+var chartivio_preview_force_fetch = false;
+var chartivio_csv_cache = { url: '', rows: null };
 var chartivio_user_picked_type = false;
 var chartivio_last_csv_url = '';
 
@@ -211,7 +214,7 @@ function chartivio_load_csv_url() {
         return;
     }
     chartivio_user_picked_type = false;
-    chartivio_update_live_preview();
+    chartivio_update_live_preview({ forceFetch: true });
     chartivio_local_autosave();
 }
 function chartivio_ToggleCSVViewAll() {
@@ -433,9 +436,11 @@ jQuery(function () {
  * 5. Apply selected color palette from the chartivio_palettes dictionary.
  * 6. Re-draw the Chart using the Chart.js API.
  */
-async function chartivio_update_live_preview() {
-    // Prevent concurrent calls
+async function chartivio_update_live_preview(opts) {
+    // Coalesce concurrent calls instead of dropping user input/selection changes
     if (chartivio_is_updating_preview) {
+        chartivio_preview_pending = true;
+        chartivio_preview_force_fetch = chartivio_preview_force_fetch || !!(opts && opts.forceFetch);
         return;
     }
     chartivio_is_updating_preview = true;
@@ -558,37 +563,42 @@ async function chartivio_update_live_preview() {
                 return;
             }
             try {
-                jQuery('#chartivio-status').show().text('Loading CSV...').css({ 'color': '#3b82f6', 'background': '#eff6ff' });
-                
-                // Use AJAX Proxy to bypass CORS issues
                 const targetCsvUrl = chartivio_admin_normalize_google_url(currentUrl);
-                const proxyUrl = ajaxurl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(targetCsvUrl);
-                const response = await fetch(proxyUrl);
-                
-                // Race condition check: Ensure source and URL haven't changed during fetch
-                if (jQuery('#chartivio_active_source').val() !== 'csv' || jQuery('#chartivio_csv_url').val() !== currentUrl) return;
+                var rows = null;
+                if (!(opts && opts.forceFetch) && chartivio_csv_cache.url === targetCsvUrl && chartivio_csv_cache.rows) {
+                    rows = chartivio_csv_cache.rows;
+                } else {
+                    jQuery('#chartivio-status').show().text('Loading CSV...').css({ 'color': '#3b82f6', 'background': '#eff6ff' });
 
+                    // Use AJAX Proxy to bypass CORS issues
+                    const proxyUrl = ajaxurl + '?action=chartivio_fetch_csv&url=' + encodeURIComponent(targetCsvUrl);
+                    const response = await fetch(proxyUrl);
 
-                if (!response.ok) {
-                    var errText = 'Failed to fetch CSV (' + response.status + '): ' + (response.statusText || 'Unknown Error');
-                    try {
-                        var errJson = await response.json();
-                        if (errJson && errJson.data && errJson.data.message) {
-                            errText = errJson.data.message;
-                        }
-                    } catch (parseErr) {}
-                    throw new Error(errText);
+                    // Race condition check: Ensure source and URL haven't changed during fetch
+                    if (jQuery('#chartivio_active_source').val() !== 'csv' || jQuery('#chartivio_csv_url').val() !== currentUrl) return;
+
+                    if (!response.ok) {
+                        var errText = 'Failed to fetch CSV (' + response.status + '): ' + (response.statusText || 'Unknown Error');
+                        try {
+                            var errJson = await response.json();
+                            if (errJson && errJson.data && errJson.data.message) {
+                                errText = errJson.data.message;
+                            }
+                        } catch (parseErr) {}
+                        throw new Error(errText);
+                    }
+
+                    const text = await response.text();
+                    if (!text || text.trim() === '') {
+                        throw new Error('CSV file is empty');
+                    }
+                    if (/^\s*(?:<!doctype\s+html|<html|<head|<meta|<script|<body)/i.test(text.replace(/^\uFEFF/, ''))) {
+                        throw new Error('Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).');
+                    }
+
+                    rows = chartivio_parse_csv(text.trim());
+                    chartivio_csv_cache = { url: targetCsvUrl, rows: rows };
                 }
-
-                const text = await response.text();
-                if (!text || text.trim() === '') {
-                    throw new Error('CSV file is empty');
-                }
-                if (/^\s*(?:<!doctype\s+html|<html|<head|<meta|<script|<body)/i.test(text.replace(/^\uFEFF/, ''))) {
-                    throw new Error('Google file is private or returned an HTML page instead of CSV. Set sharing to "Anyone with the link" (Viewer).');
-                }
-
-                const rows = chartivio_parse_csv(text.trim());
                 if (!rows || rows.length < 2) {
                     throw new Error('Invalid CSV format - need at least header and one data row');
                 }
@@ -745,44 +755,7 @@ async function chartivio_update_live_preview() {
         chartType = chartivio_maybe_recommend_chart_type(labels.length, datasets.length);
 
         // Apply colors and performance optimizations to datasets
-        datasets.forEach((ds, i) => {
-            const colorArray = labels.map((_, j) => palette[j % palette.length] || '#ccc');
-            const singleColor = palette[i % palette.length] || '#ccc';
-
-            // Optimization for large data
-            ds.normalized = true;
-            ds.spanGaps = false;
-
-            if (chartType === 'pie' || chartType === 'doughnut') {
-                ds.backgroundColor = colorArray;
-                ds.borderColor = '#ffffff';
-                ds.borderWidth = labels.length > 30 ? 0 : (labels.length > 12 ? 1 : 2);
-            } else if (chartType === 'bar') {
-                if (datasets.length > 1) {
-                    ds.backgroundColor = singleColor;
-                    ds.borderColor = singleColor;
-                } else {
-                    ds.backgroundColor = colorArray;
-                    ds.borderColor = colorArray;
-                }
-                ds.borderWidth = 1;
-            } else if (chartType === 'line') {
-                ds.backgroundColor = singleColor;
-                ds.borderColor = singleColor;
-                ds.borderWidth = labels.length > 400 ? 1 : (labels.length > 150 ? 1.5 : 2);
-                ds.fill = false;
-                ds.pointBackgroundColor = '#fff';
-                ds.pointBorderColor = singleColor;
-                if (labels.length > 150) {
-                    ds.tension = 0.2;
-                }
-                // Performance: disable points for large datasets
-                if (labels.length > 200) {
-                    ds.pointRadius = 0;
-                    ds.pointHoverRadius = 0;
-                }
-            }
-        });
+        chartivio_apply_dataset_styles(datasets, labels.length, chartType, palette);
 
         var isExpandedPreview = jQuery('.chartivio-admin-wrapper').hasClass('is-preview-expanded');
         chartivio_apply_admin_canvas_width(labels.length, chartType);
@@ -849,9 +822,104 @@ async function chartivio_update_live_preview() {
             console.error('Error clearing canvas:', clearError);
         }
     } finally {
-        // Always reset the flag
+        // Always reset the flag, then replay any queued change that arrived mid-update
         chartivio_is_updating_preview = false;
+        if (chartivio_preview_pending) {
+            var rerunForce = chartivio_preview_force_fetch;
+            chartivio_preview_pending = false;
+            chartivio_preview_force_fetch = false;
+            chartivio_update_live_preview({ forceFetch: rerunForce });
+        }
     }
+}
+
+/**
+ * Apply palette colors and performance options to Chart.js datasets.
+ */
+function chartivio_apply_dataset_styles(datasets, labelCount, chartType, palette) {
+    datasets.forEach(function (ds, i) {
+        var colorArray = [];
+        for (var j = 0; j < labelCount; j++) {
+            colorArray.push(palette[j % palette.length] || '#ccc');
+        }
+        var singleColor = palette[i % palette.length] || '#ccc';
+
+        ds.normalized = true;
+        ds.spanGaps = false;
+
+        if (chartType === 'pie' || chartType === 'doughnut') {
+            ds.backgroundColor = colorArray;
+            ds.borderColor = '#ffffff';
+            ds.borderWidth = labelCount > 30 ? 0 : (labelCount > 12 ? 1 : 2);
+        } else if (chartType === 'bar') {
+            if (datasets.length > 1) {
+                ds.backgroundColor = singleColor;
+                ds.borderColor = singleColor;
+            } else {
+                ds.backgroundColor = colorArray;
+                ds.borderColor = colorArray;
+            }
+            ds.borderWidth = 1;
+        } else if (chartType === 'line') {
+            ds.backgroundColor = singleColor;
+            ds.borderColor = singleColor;
+            ds.borderWidth = labelCount > 400 ? 1 : (labelCount > 150 ? 1.5 : 2);
+            ds.fill = false;
+            ds.pointBackgroundColor = '#fff';
+            ds.pointBorderColor = singleColor;
+            if (labelCount > 150) {
+                ds.tension = 0.2;
+            }
+            if (labelCount > 200) {
+                ds.pointRadius = 0;
+                ds.pointHoverRadius = 0;
+            }
+        }
+    });
+}
+
+/**
+ * Synchronously update palette, legend, and axis labels on the existing Live Preview chart.
+ */
+function chartivio_update_visual_options() {
+    var chartType = jQuery('#chartivio_type').val() || 'pie';
+    if (!chartivio_LiveChart || !chartivio_LiveChart.canvas || chartivio_LiveChart.canvas.id !== 'chartivio-live-chart' || !chartivio_LiveChart.config || chartivio_LiveChart.config.type !== chartType) {
+        chartivio_update_live_preview();
+        return;
+    }
+
+    var legendPos = jQuery('#chartivio_legend_pos').val() || 'top';
+    var paletteKey = jQuery('#chartivio_palette').val() || 'default';
+    var palette = (typeof chartivio_palettes !== 'undefined' && chartivio_palettes[paletteKey])
+        ? chartivio_palettes[paletteKey]
+        : ((typeof chartivio_palettes !== 'undefined') ? chartivio_palettes['default'] : ['#2271b1']);
+    var xaxisLabel = jQuery('#chartivio_xaxis_label').val() || '';
+    var yaxisLabel = jQuery('#chartivio_yaxis_label').val() || '';
+
+    var labelCount = (chartivio_LiveChart.data && chartivio_LiveChart.data.labels) ? chartivio_LiveChart.data.labels.length : 0;
+    var dsList = (chartivio_LiveChart.data && chartivio_LiveChart.data.datasets) ? chartivio_LiveChart.data.datasets : [];
+
+    chartivio_apply_dataset_styles(dsList, labelCount, chartType, palette);
+
+    chartivio_LiveChart.options.plugins = chartivio_LiveChart.options.plugins || {};
+    chartivio_LiveChart.options.plugins.legend = chartivio_LiveChart.options.plugins.legend || {};
+    chartivio_LiveChart.options.plugins.legend.display = legendPos !== 'none' && ((['pie', 'doughnut'].indexOf(chartType) !== -1 && labelCount <= 15) || (['pie', 'doughnut'].indexOf(chartType) === -1 && dsList.length > 1));
+    chartivio_LiveChart.options.plugins.legend.position = legendPos || 'top';
+
+    if (chartType === 'bar' || chartType === 'line') {
+        chartivio_LiveChart.options.scales = chartivio_LiveChart.options.scales || {};
+        chartivio_LiveChart.options.scales.x = chartivio_LiveChart.options.scales.x || {};
+        chartivio_LiveChart.options.scales.x.title = chartivio_LiveChart.options.scales.x.title || {};
+        chartivio_LiveChart.options.scales.x.title.display = !!xaxisLabel;
+        chartivio_LiveChart.options.scales.x.title.text = xaxisLabel;
+
+        chartivio_LiveChart.options.scales.y = chartivio_LiveChart.options.scales.y || {};
+        chartivio_LiveChart.options.scales.y.title = chartivio_LiveChart.options.scales.y.title || {};
+        chartivio_LiveChart.options.scales.y.title.display = !!yaxisLabel;
+        chartivio_LiveChart.options.scales.y.title.text = yaxisLabel;
+    }
+
+    chartivio_LiveChart.update('none');
 }
 jQuery(document).ready(function () {
     if (chartivio_saved_snapshot && (chartivio_saved_snapshot.csv_url || (chartivio_saved_snapshot.manual && chartivio_saved_snapshot.manual.rows && chartivio_saved_snapshot.manual.rows.length > 0))) {
@@ -928,6 +996,74 @@ jQuery(document).ready(function () {
             }
         } catch (e) { }
     }
+    // Support arrow-key palette browsing in select and spreadsheet arrow navigation in Manual Data Table
+    jQuery('#chartivio_palette, #chartivio_legend_pos').on('input', function () {
+        chartivio_update_visual_options();
+        chartivio_local_autosave();
+    });
+
+    jQuery(document).on('mousedown', '.chartivio-manual-table input', function () {
+        jQuery(this).data('chartivioNav', false);
+    });
+
+    jQuery(document).on('keydown', '.chartivio-manual-table input', function (e) {
+        var key = e.key;
+        if (key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'ArrowLeft' && key !== 'ArrowRight') {
+            if (key.length === 1 || key === 'Backspace' || key === 'Delete') {
+                jQuery(this).data('chartivioNav', false);
+            }
+            return;
+        }
+        if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) {
+            jQuery(this).data('chartivioNav', false);
+            return;
+        }
+
+        var input = this;
+        var $input = jQuery(input);
+        var $table = $input.closest('.chartivio-manual-table');
+        var $rows = $table.find('thead tr, tbody tr');
+        var $row = $input.closest('tr');
+        var rIdx = $rows.index($row);
+        var $cells = $row.children('th, td');
+        var cIdx = $cells.index($input.closest('th, td'));
+        if (rIdx < 0 || cIdx < 0) return;
+
+        var isNavMode = !!$input.data('chartivioNav');
+        var valLen = (input.value || '').length;
+        var selStart = typeof input.selectionStart === 'number' ? input.selectionStart : 0;
+        var selEnd = typeof input.selectionEnd === 'number' ? input.selectionEnd : valLen;
+        var allSelected = valLen > 0 && selStart === 0 && selEnd === valLen;
+
+        if (key === 'ArrowLeft' && !isNavMode && !allSelected && (selStart > 0 || selEnd > 0)) {
+            return;
+        }
+        if (key === 'ArrowRight' && !isNavMode && !allSelected && (selStart < valLen || selEnd < valLen)) {
+            return;
+        }
+
+        var targetR = rIdx;
+        var targetC = cIdx;
+        if (key === 'ArrowUp') targetR = rIdx - 1;
+        else if (key === 'ArrowDown') targetR = rIdx + 1;
+        else if (key === 'ArrowLeft') targetC = cIdx - 1;
+        else if (key === 'ArrowRight') targetC = cIdx + 1;
+
+        if (targetR < 0 || targetR >= $rows.length || targetC < 0) return;
+        var $targetInput = $rows.eq(targetR).children('th, td').eq(targetC).find('input').first();
+        if (!$targetInput.length) return;
+
+        e.preventDefault();
+        $input.data('chartivioNav', false);
+        $targetInput.data('chartivioNav', true).focus();
+        if (typeof $targetInput[0].select === 'function') {
+            $targetInput[0].select();
+        }
+        if (typeof $targetInput[0].scrollIntoView === 'function') {
+            $targetInput[0].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+    });
+
     // Pack manual table as JSON on classic WP form submit to bypass PHP max_input_vars truncation
     jQuery('#post').on('submit', function () {
         var $jsonField = jQuery('#chartivio_manual_json');
