@@ -2,6 +2,7 @@
 Contributors: aarati24, rachanapaudel26
 Tags: chart, charts, data visualization, pie chart, bar chart
 Requires at least: 5.0
+Tested up to: 6.9
 Tested up to: 7.1
 Requires PHP: 7.4
 Stable tag: 1.2.0
@@ -17,6 +18,12 @@ Transform your data into a visual experience. **Chartivio** is a powerful yet us
 Most **data visualization** tools are either too complex or too heavy; Chartivio bridges that gap by offering a **lightweight charts** solution that prioritizes performance and aesthetics. Featuring a modern, split-screen admin UI, you can see your changes in real-time. Whether you are building a business dashboard or a blog infographic, Chartivio provides the **best charts** with zero coding required.
 
 By utilizing **simple wordpress charts**, you ensure your audience stays engaged with data that moves as they scroll, without sacrificing site speed.
+
+= Watch Chartivio in Action =
+
+Discover how to transform Google Sheets and CSV data into interactive WordPress charts with Chartivio. Preview your charts in real time and publish them using a simple shortcode — no coding required.
+
+https://www.youtube.com/watch?v=jCQmRuQhHXE
 
 == Chart Types available in Chartivio ==
 
