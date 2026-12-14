@@ -55,10 +55,12 @@ All charts created with Chartivio are fully responsive by default. They automati
 
 == Screenshots ==
 
-1. **The Live Preview Engine** – Watch your **wordpress charts** update in real-time as you modify data or styling settings.
-2. **Split-screen Admin UI** – A modern, dual-pane interface designed for easy data entry and professional **data visualization**.
-3. **CSV to Chart Integration** – Effortlessly turn any CSV URL into a beautiful, **minimalst charts** display.
-4. **Responsive Charts Preview** – See how your work scales perfectly for a mobile-first **simple wordpress charts** experience.
+1. **Split-Screen Chart Editor & Manual Data Table** – Enter data directly or use **Import CSV** and **Export CSV** while previewing your chart live.
+2. **Google Sheets & CSV URL Integration** – Paste any public Google Sheets or CSV link, click **Load**, and preview rows alongside your live chart.
+3. **Appearance & Visual Customization** – Customize chart types, color palettes, legend position, and X/Y axis titles with instant preview updates.
+4. **Clean Frontend Shortcode Embed** – Display responsive charts anywhere with `[chartivio]` and a compact top-right **Expand** toggle.
+5. **Full-Viewport Expand Lightbox** – Open any chart in an interactive full-screen lightbox with smooth scrolling for large datasets.
+6. **Responsive Mobile & Multi-Series Doughnut Charts** – Charts automatically adapt legends and proportions across tablets and smartphones.
 
 == Third-Party Libraries ==
 
